@@ -152,8 +152,6 @@ namespace bhrv
                 static_cast<double>(RingSegments);
             const double r1 = radius * static_cast<double>(index + 1) /
                 static_cast<double>(RingSegments);
-            const double middle = (static_cast<double>(index) + 0.5) /
-                static_cast<double>(RingSegments);
             const double end0 = endAngleAt(static_cast<double>(index) /
                 static_cast<double>(RingSegments));
             const double end1 = endAngleAt(static_cast<double>(index + 1) /
@@ -168,7 +166,6 @@ namespace bhrv
             const RingVertex outerStart =
                 MakeRingVertex(center, r1, cameraAngle, cameraAngle, tint);
 
-            (void)middle;
             mesh.triangleList.push_back(innerStart);
             mesh.triangleList.push_back(innerEnd);
             mesh.triangleList.push_back(outerEnd);

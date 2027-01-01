@@ -47,7 +47,7 @@ int main()
     visuals.innerArmor.foregroundSweep = 0.5;
     visuals.innerArmor.colors.fill = Rgba8{ 1, 2, 3, 255 };
 
-    const auto meshes = BuildPedRingMeshes(center, 0.25, visuals);
+    const auto meshes = BuildPedRingMeshes(center, 0.25, visuals, false, 0.0);
     assert(!meshes.healthBackground.triangleFan.empty());
     assert(meshes.healthBackground.triangleFan.size() == RingSegments + 2);
     assert(meshes.healthForeground.triangleFan.size() == 38);
@@ -88,7 +88,7 @@ int main()
     assert(animatedMeshes.armorForeground.triangleList.size() == RingSegments * 6);
 
     visuals.innerArmor.visible = false;
-    const auto healthOnly = BuildPedRingMeshes(center, 0.25, visuals);
+    const auto healthOnly = BuildPedRingMeshes(center, 0.25, visuals, false, 0.0);
     assert(healthOnly.armorBackground.triangleFan.empty());
     assert(healthOnly.armorForeground.triangleFan.empty());
 

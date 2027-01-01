@@ -44,17 +44,23 @@ int main()
     visuals.innerArmor.foregroundSweep = 0.5;
     visuals.innerArmor.colors.fill = Rgba8{ 1, 2, 3, 255 };
 
-    const auto both = BuildPedRingTriangles(center, 0.0, visuals);
+    const auto both = BuildPedRingTriangles(center, 0.0, visuals, false, 0.0);
     assert(both.healthBackground.size() == RingSegments);
     assert(both.healthForeground.size() == 36);
     assert(both.armorBackground.size() == RingSegments);
     assert(both.armorForeground.size() == 24);
 
     visuals.innerArmor.visible = false;
-    const auto healthOnly = BuildPedRingTriangles(center, 0.0, visuals);
+    const auto healthOnly = BuildPedRingTriangles(center, 0.0, visuals, false, 0.0);
     assert(healthOnly.healthBackground.size() == RingSegments);
     assert(healthOnly.armorBackground.empty());
     assert(healthOnly.armorForeground.empty());
+
+    const auto waved = BuildPedRingTriangles(center, 0.0, visuals, true, 1.0);
+    assert(waved.healthForeground.size() == RingSegments * 2);
+    assert(waved.armorForeground.size() == RingSegments * 2);
+    assert(waved.healthBackground.size() == RingSegments);
+    assert(waved.armorBackground.size() == RingSegments);
 
     return 0;
 }

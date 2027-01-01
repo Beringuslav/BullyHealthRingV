@@ -57,10 +57,13 @@ namespace bhrv
     inline PedRingTriangles BuildPedRingTriangles(
         const Vec3& center,
         double cameraAngle,
-        const PedRingVisuals& visuals)
+        const PedRingVisuals& visuals,
+        bool enableWaveEffect = true,
+        double elapsedSeconds = 0.0)
     {
         const PedRingMeshes meshes =
-            BuildPedRingMeshes(center, cameraAngle, visuals);
+            BuildPedRingMeshes(center, cameraAngle, visuals,
+                enableWaveEffect, elapsedSeconds);
 
         return {
             ExpandTriangleFan(meshes.healthBackground),
