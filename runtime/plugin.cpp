@@ -323,8 +323,12 @@ ArmorRingRadiusScale=0.62
         std::vector<bhrv::D3D11RingDrawCommand>& commands,
         const std::vector<bhrv::TexturedTriangle>& triangles,
         bool foreground,
-        const bhrv::CameraProjection& camera)
+        const bhrv::CameraProjection& camera,
+        std::size_t& geometryTriangleCount,
+        std::size_t& projectedVertexCount,
+        std::size_t& rejectedVertexCount)
     {
+        geometryTriangleCount += triangles.size();
         bhrv::D3D11RingDrawCommand command{};
         command.foreground = foreground;
         command.vertices.reserve(triangles.size() * 3);
@@ -332,9 +336,16 @@ ArmorRingRadiusScale=0.62
         for (const auto& triangle : triangles)
         {
             bhrv::D3D11RingVertex a{}, b{}, c{};
-            if (!ProjectVertex(triangle.a, camera, a) ||
-                !ProjectVertex(triangle.b, camera, b) ||
-                !ProjectVertex(triangle.c, camera, c))
+            const bool validA = ProjectVertex(triangle.a, camera, a);
+            const bool validB = ProjectVertex(triangle.b, camera, b);
+            const bool validC = ProjectVertex(triangle.c, camera, c);
+            projectedVertexCount += static_cast<std::size_t>(validA) +
+                                    static_cast<std::size_t>(validB) +
+                                    static_cast<std::size_t>(validC);
+            rejectedVertexCount += static_cast<std::size_t>(!validA) +
+                                   static_cast<std::size_t>(!validB) +
+                                   static_cast<std::size_t>(!validC);
+            if (!validA || !validB || !validC)
                 continue;
 
             command.vertices.push_back(a);
@@ -410,6 +421,9 @@ ArmorRingRadiusScale=0.62
             g_emptyPedFrames = 0;
 
         std::size_t selectedCount = 0;
+        std::size_t geometryTriangleCount = 0;
+        std::size_t projectedVertexCount = 0;
+        std::size_t rejectedVertexCount = 0;
         for (const int ped : pedHandles)
         {
             if (ped == 0 || ped == playerPed)
@@ -468,10 +482,10 @@ ArmorRingRadiusScale=0.62
 
             // Preserve the original hpbg base -> hpfg value-arc draw order.
             // Outer health is drawn before the optional inner armour meter.
-            AppendTriangles(commands, triangles.healthBackground, false, camera);
-            AppendTriangles(commands, triangles.healthForeground, true, camera);
-            AppendTriangles(commands, triangles.armorBackground, false, camera);
-            AppendTriangles(commands, triangles.armorForeground, true, camera);
+            AppendTriangles(commands, triangles.healthBackground, false, camera, geometryTriangleCount, projectedVertexCount, rejectedVertexCount);
+            AppendTriangles(commands, triangles.healthForeground, true, camera, geometryTriangleCount, projectedVertexCount, rejectedVertexCount);
+            AppendTriangles(commands, triangles.armorBackground, false, camera, geometryTriangleCount, projectedVertexCount, rejectedVertexCount);
+            AppendTriangles(commands, triangles.armorForeground, true, camera, geometryTriangleCount, projectedVertexCount, rejectedVertexCount);
             ++selectedCount;
         }
 
@@ -489,6 +503,9 @@ ArmorRingRadiusScale=0.62
                 ", pedsEnumerated=" + std::to_string(pedHandles.size()) +
                 ", selected=" + std::to_string(selectedCount) +
                 ", drawCommands=" + std::to_string(drawCommandCount) +
+                ", geometryTriangles=" + std::to_string(geometryTriangleCount) +
+                ", projectedVertices=" + std::to_string(projectedVertexCount) +
+                ", rejectedVertices=" + std::to_string(rejectedVertexCount) +
                 ", consecutiveEmptyPedFrames=" + std::to_string(g_emptyPedFrames) +
                 ", consecutiveEmptySelectionFrames=" + std::to_string(g_emptySelectionFrames));
         }
