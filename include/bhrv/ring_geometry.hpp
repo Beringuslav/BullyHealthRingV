@@ -199,7 +199,7 @@ namespace bhrv
             visuals.outerHealth.backgroundSweep, OpaqueWhiteTint);
         result.healthForeground = enableWaveEffect
             ? BuildWaveRingFan(center, visuals.outerHealth.radius, cameraAngle,
-                visuals.outerHealth.foregroundSweep, visuals.outerHealth.color,
+                visuals.outerHealth.foregroundSweep, visuals.outerHealth.colors.fill,
                 elapsedSeconds, 0.0)
             : BuildRingFan(center, visuals.outerHealth.radius, cameraAngle,
                 visuals.outerHealth.foregroundSweep, visuals.outerHealth.colors.fill);
@@ -211,7 +211,7 @@ namespace bhrv
                 visuals.innerArmor.backgroundSweep, OpaqueWhiteTint);
             result.armorForeground = enableWaveEffect
                 ? BuildWaveRingFan(center, visuals.innerArmor.radius, cameraAngle,
-                    visuals.innerArmor.foregroundSweep, visuals.innerArmor.color,
+                    visuals.innerArmor.foregroundSweep, visuals.innerArmor.colors.fill,
                     elapsedSeconds, 1.4)
                 : BuildRingFan(center, visuals.innerArmor.radius, cameraAngle,
                     visuals.innerArmor.foregroundSweep, visuals.innerArmor.colors.fill);
