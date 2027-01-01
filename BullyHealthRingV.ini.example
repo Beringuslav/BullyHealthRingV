@@ -1,0 +1,19 @@
+[BullyHealthRingV]
+; 1 = show a ring only on the ped currently targeted while aiming.
+; 0 = show rings on all eligible nearby peds.
+OnlyTargeted=0
+
+; Show rings under peds actively attacking the player, independently of OnlyTargeted.
+ShowAttackingPeds=0
+
+; Preserve original BullyHealthRing defaults and controls.
+TintByHealth=1
+SkipPedsInVehicles=1
+RingRadius=0.7
+MaxDistance=25.0
+MaxHeightDiff=6.0
+FootOffset=0.95
+GroundLift=0.04
+
+; Refresh live GTA V HUD palette colours at this interval (milliseconds).
+HudColorRefreshMs=250
