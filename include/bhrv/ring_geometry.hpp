@@ -42,12 +42,12 @@ namespace bhrv
         double cameraAngle, const Rgba8& tint)
     {
         const double t = (RingPi * 0.5) + angle - cameraAngle;
+        const double u = radius <= 1.0e-12 ? 0.5 : 0.5 + 0.5 * std::cos(t);
+        const double v = radius <= 1.0e-12 ? 0.5 : 0.5 - 0.5 * std::sin(t);
         return {
             { center.x + radius * std::cos(angle),
               center.y + radius * std::sin(angle), center.z },
-            0.5 + 0.5 * std::cos(t),
-            0.5 - 0.5 * std::sin(t),
-            tint
+            u, v, tint
         };
     }
 

@@ -63,6 +63,11 @@ int main()
     assert(staticHalf.triangleFan.size() == RingSegments / 2 + 2);
     assert(waveHalf.triangleFan.empty());
     assert(waveHalf.triangleList.size() == RingSegments * 6);
+    // The innermost vertices are the centre of the texture, not the top edge.
+    assert(waveHalf.triangleList[0].u == 0.5);
+    assert(waveHalf.triangleList[0].v == 0.5);
+    assert(waveHalf.triangleList[1].u == 0.5);
+    assert(waveHalf.triangleList[1].v == 0.5);
 
     const auto laterWave = BuildWaveRingFan(center, 0.7, 0.25, 0.5, tint, 2.0, 0.0);
     bool timeChangesWave = laterWave.triangleList.size() == waveHalf.triangleList.size();

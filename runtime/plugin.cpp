@@ -1,5 +1,3 @@
-#define WIN32_LEAN_AND_MEAN
-#define NOMINMAX
 #include <Windows.h>
 
 #include "bhrv/camera_projection.hpp"
@@ -226,7 +224,8 @@ ArmorRingRadiusScale=0.62
         }
 
         const std::string contents(
-            std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
+            std::istreambuf_iterator<char>(file),
+            std::istreambuf_iterator<char>{});
         g_config = bhrv::ParseConfig(contents);
         Log("Configuration loaded.");
     }
