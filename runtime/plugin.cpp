@@ -119,7 +119,19 @@ namespace
         {
             NativeVector3 value{};
             if (result)
-                std::memcpy(&value, result, sizeof(value));
+            {
+                // ScriptHookV stores each Vector3 component in its own
+                // 64-bit native-result slot. The low 32 bits of slots 0, 1
+                // and 2 contain X, Y and Z respectively; copying 12 adjacent
+                // bytes would read slot padding as Y and corrupt every
+                // camera/entity position used by world-to-screen projection.
+                const std::uint32_t xBits = static_cast<std::uint32_t>(result[0]);
+                const std::uint32_t yBits = static_cast<std::uint32_t>(result[1]);
+                const std::uint32_t zBits = static_cast<std::uint32_t>(result[2]);
+                std::memcpy(&value.x, &xBits, sizeof(value.x));
+                std::memcpy(&value.y, &yBits, sizeof(value.y));
+                std::memcpy(&value.z, &zBits, sizeof(value.z));
+            }
             return value;
         }
         else if constexpr (std::is_same_v<T, float>)
