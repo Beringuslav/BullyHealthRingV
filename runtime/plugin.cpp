@@ -477,9 +477,13 @@ ArmorRingRadiusScale=0.62
     }
 
     template <typename T>
-    bool ResolveExport(HMODULE module, const char* name, T& output)
+    bool ResolveExport(
+        HMODULE module, const char* decoratedName, const char* plainName, T& output)
     {
-        output = reinterpret_cast<T>(GetProcAddress(module, name));
+        FARPROC address = GetProcAddress(module, decoratedName);
+        if (!address && plainName)
+            address = GetProcAddress(module, plainName);
+        output = reinterpret_cast<T>(address);
         return output != nullptr;
     }
 
@@ -493,16 +497,25 @@ ArmorRingRadiusScale=0.62
         }
 
         const bool required =
-            ResolveExport(module, "scriptRegister", g_api.scriptRegister) &&
-            ResolveExport(module, "scriptUnregister", g_api.scriptUnregister) &&
-            ResolveExport(module, "scriptWait", g_api.scriptWait) &&
-            ResolveExport(module, "nativeInit", g_api.nativeInit) &&
-            ResolveExport(module, "nativePush64", g_api.nativePush64) &&
-            ResolveExport(module, "nativeCall", g_api.nativeCall) &&
-            ResolveExport(module, "presentCallbackRegister", g_api.presentCallbackRegister) &&
-            ResolveExport(module, "presentCallbackUnregister", g_api.presentCallbackUnregister);
+            ResolveExport(module, "?scriptRegister@@YAXPEAUHINSTANCE__@@P6AXXZ@Z",
+                "scriptRegister", g_api.scriptRegister) &&
+            ResolveExport(module, "?scriptUnregister@@YAXPEAUHINSTANCE__@@@Z",
+                "scriptUnregister", g_api.scriptUnregister) &&
+            ResolveExport(module, "?scriptWait@@YAXK@Z",
+                "scriptWait", g_api.scriptWait) &&
+            ResolveExport(module, "?nativeInit@@YAX_K@Z",
+                "nativeInit", g_api.nativeInit) &&
+            ResolveExport(module, "?nativePush64@@YAX_K@Z",
+                "nativePush64", g_api.nativePush64) &&
+            ResolveExport(module, "?nativeCall@@YAPEA_KXZ",
+                "nativeCall", g_api.nativeCall) &&
+            ResolveExport(module, "?presentCallbackRegister@@YAXP6AXPEAX@Z@Z",
+                "presentCallbackRegister", g_api.presentCallbackRegister) &&
+            ResolveExport(module, "?presentCallbackUnregister@@YAXP6AXPEAX@Z@Z",
+                "presentCallbackUnregister", g_api.presentCallbackUnregister);
 
-        ResolveExport(module, "worldGetAllPeds", g_api.worldGetAllPeds);
+        ResolveExport(module, "?worldGetAllPeds@@YAHPEAHH@Z",
+            "worldGetAllPeds", g_api.worldGetAllPeds);
         if (!required)
         {
             OutputDebugStringA("BullyHealthRingV: required Script Hook V exports are missing.\n");
