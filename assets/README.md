@@ -1,14 +1,19 @@
 # Assets
 
-This directory contains the original source textures used by BullyHealthRingV:
+This directory contains the original paired source textures used by BullyHealthRingV:
 
-- `hpfg.png`: the light/white foreground ring with dark distressed marks.
-- `hpbg.png`: the matching semi-transparent background layer with the same distressed pattern.
+- `hpbg.png`: the semi-transparent base ring, including its distressed marks.
+- `hpfg.png`: the white foreground ring with matching black distressed marks.
 
-Keep both PNG files unchanged, including their original alpha channels. They are a paired texture set, not interchangeable mask files. The renderer must preserve their transparency and distressed detail; it must not turn black pixels into transparency or regenerate either image.
+They are not interchangeable mask files. The original BullyHealthRing rendering sequence is:
 
-The same two source textures are reused for both indicators:
+1. Draw the complete `hpbg` ring as the base layer.
+2. Draw `hpfg` over it as a value-dependent arc (the foreground sweep represents the current meter value).
+3. Apply the meter tint to the foreground through vertex colour modulation while preserving the source texture's black marks and alpha channel.
+4. Use alpha blending; do not turn black pixels into transparency, flatten either image, or regenerate either texture.
+
+The same two unchanged source textures are reused for both indicators:
 - outer ring: NPC health;
 - inner ring: NPC armour, shown only while armour is present by default.
 
-The runtime texture files are packaged at `game-root/radardisc/hpfg.png` and `game-root/radardisc/hpbg.png`.
+The runtime texture files are packaged at `game-root/radardisc/hpfg.png` and `game-root/radardisc/hpbg.png`. Do not create a nested `radardisc/radardisc` directory.

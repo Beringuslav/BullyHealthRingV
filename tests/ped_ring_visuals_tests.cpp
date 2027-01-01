@@ -27,6 +27,13 @@ int main()
     assert(both.outerHealth.colors.fill.r == health.r);
     assert(both.innerArmor.colors.fill.r == armor.r);
 
+    // Both indicators draw the complete hpbg base, then reveal hpfg
+    // only across the current meter fraction.
+    assert(both.outerHealth.backgroundSweep == 1.0);
+    assert(both.innerArmor.backgroundSweep == 1.0);
+    assert(both.outerHealth.foregroundSweep == 0.8);
+    assert(both.innerArmor.foregroundSweep == 0.4);
+
     // No armour means only the outer health ring is shown.
     values.armor = 0.0;
     const auto noArmor = BuildPedRingVisuals(
@@ -35,12 +42,13 @@ int main()
     assert(!noArmor.innerArmor.visible);
 
     // An exhausted armour meter also disappears by default.
-    values.armor = 0.0;
     settings.hideArmorRingWhenEmpty = false;
     const auto emptyArmorVisible = BuildPedRingVisuals(
         settings, values, health, greenDark, damage, redDark, armor, blueDark);
     assert(emptyArmorVisible.innerArmor.visible);
     assert(emptyArmorVisible.innerArmor.normalizedFill == 0.0);
+    assert(emptyArmorVisible.innerArmor.foregroundSweep == 0.0);
+    assert(emptyArmorVisible.innerArmor.backgroundSweep == 1.0);
 
     settings.showArmorRing = false;
     const auto disabled = BuildPedRingVisuals(

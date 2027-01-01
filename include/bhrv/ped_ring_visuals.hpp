@@ -23,6 +23,10 @@ namespace bhrv
     struct RingLayer
     {
         bool visible{ false };
+        // hpbg is drawn as a complete base ring; hpfg is drawn as the
+        // value-dependent foreground sweep over it.
+        double backgroundSweep{ 1.0 };
+        double foregroundSweep{};
         double normalizedFill{};
         double radius{};
         HealthMeterColors colors{};
@@ -51,18 +55,21 @@ namespace bhrv
         result.outerHealth.visible = true;
         result.outerHealth.normalizedFill =
             NormalizeHealth(values.health, values.maximumHealth);
+        result.outerHealth.foregroundSweep = result.outerHealth.normalizedFill;
         result.outerHealth.radius = settings.outerHealthRadius;
         result.outerHealth.colors = SelectHealthMeterColors(
             result.outerHealth.normalizedFill,
             radarHealth, greenDark, radarDamage, redDark);
 
-        const bool armorHasValue =
-            NormalizeArmor(values.armor, values.maximumArmor) > 0.0;
+        const double normalizedArmor =
+            NormalizeArmor(values.armor, values.maximumArmor);
+        const bool armorHasValue = normalizedArmor > 0.0;
+
         result.innerArmor.visible =
             settings.showArmorRing &&
             (!settings.hideArmorRingWhenEmpty || armorHasValue);
-        result.innerArmor.normalizedFill =
-            NormalizeArmor(values.armor, values.maximumArmor);
+        result.innerArmor.normalizedFill = normalizedArmor;
+        result.innerArmor.foregroundSweep = normalizedArmor;
         result.innerArmor.radius =
             settings.outerHealthRadius * settings.innerArmorRadiusScale;
         result.innerArmor.colors =

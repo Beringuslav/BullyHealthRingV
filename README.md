@@ -10,6 +10,7 @@ The goal is to preserve the original mod's 3D ground health ring and its configu
 - Original paired textures are stored unchanged in `assets/hpbg.png` and `assets/hpfg.png`.
 - Initial x64 CMake/CI setup, health/armour colour policy tests, ped-selection tests, and dual-ring visual-policy tests are in place.
 - The ring layout is defined as outer health and inner armour. Peds without armour show only the outer health ring by default.
+- The render policy now explicitly models the original two-pass texture sequence: full `hpbg` base first, then the value-dependent `hpfg` foreground arc. Source alpha and distressed black marks must be preserved.
 - The runtime ASI, INI loading, world-space rendering, GTA V ped discovery, live HUD palette integration, texture loading/blending, and in-game validation are **not implemented yet**.
 - Release-security groundwork is in place: a documented build policy and a PE/x64, Authenticode, and SHA-256 audit script.
 
@@ -25,7 +26,7 @@ Script Hook V and the ASI loader are dependencies and are not included in this r
 
 - Keep the original 3D ring on the ground under peds.
 - Reuse only the original paired `hpfg.png` and `hpbg.png` textures for both meters, preserving their RGBA data and distressed pattern.
-- Scale the foreground fill to each ped meter's current value while retaining the paired background layer.
+- For each meter, draw the complete semi-transparent `hpbg.png` base first, then draw the value-dependent `hpfg.png` arc over it. Tint the foreground through vertex colours and alpha-blend it without removing black marks or changing source alpha.
 - Outer ring = health; inner ring = armour.
 - Show no inner ring when the ped has no remaining armour by default.
 - Match GTa4StyleRadar's health warning rule: switch to the low-health palette at 25% health or below.
