@@ -19,10 +19,13 @@ jobs:
       - name: Build
         run: cmake --build build --config Debug --parallel
 
+      - name: Build release runtime
+        run: cmake --build build --config Release --target BullyHealthRingVRuntime --parallel
+
       - name: Validate runtime ASI
         shell: pwsh
         run: |
-          $path = "build/Debug/BullyHealthRingV.asi"
+          $path = "build/Release/BullyHealthRingV.asi"
           if (!(Test-Path $path)) { throw "Runtime ASI was not produced: $path" }
           $bytes = [System.IO.File]::ReadAllBytes($path)
           if ($bytes.Length -lt 256 -or $bytes[0] -ne 0x4D -or $bytes[1] -ne 0x5A) {
@@ -60,7 +63,7 @@ jobs:
         run: |
           $stage = "dist/BullyHealthRingV"
           New-Item -ItemType Directory -Force -Path "$stage/radardisc" | Out-Null
-          Copy-Item "build/Debug/BullyHealthRingV.asi" "$stage/BullyHealthRingV.asi"
+          Copy-Item "build/Release/BullyHealthRingV.asi" "$stage/BullyHealthRingV.asi"
           Copy-Item "BullyHealthRingV.ini.example" "$stage/BullyHealthRingV.ini"
           Copy-Item "assets/hpbg.png" "$stage/radardisc/hpbg.png"
           Copy-Item "assets/hpfg.png" "$stage/radardisc/hpfg.png"
