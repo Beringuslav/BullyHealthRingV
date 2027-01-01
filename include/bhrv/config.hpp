@@ -153,7 +153,7 @@ namespace bhrv
                                 config_detail::ParseBool(value, config.rings.showArmorRing);
                         else if (key == "armorringradiusscale")
                             config.rings.innerArmorRadiusScale =
-                                config_detail::ParseNumber(value, 0.62, 0.1, 0.95);
+                                config_detail::ParseNumber(value, 0.82, 0.1, 0.95);
                     }
                 }
             }

@@ -121,13 +121,14 @@ namespace bhrv
         double fraction,
         const Rgba8& tint,
         double elapsedSeconds,
-        double phaseOffset = 0.0)
+        double phaseOffset = 0.0,
+        double waveAmplitudeScale = 1.0)
     {
         RingMesh mesh{};
         if (!std::isfinite(radius) || radius <= 0.0 ||
             !std::isfinite(cameraAngle) || !std::isfinite(fraction) ||
             !std::isfinite(elapsedSeconds) || !std::isfinite(phaseOffset) ||
-            fraction <= 0.0)
+            !std::isfinite(waveAmplitudeScale) || fraction <= 0.0)
             return mesh;
 
         fraction = std::clamp(fraction, 0.0, 1.0);
@@ -141,9 +142,12 @@ namespace bhrv
         constexpr double secondarySpeed = 1.65;
         constexpr double secondaryAmplitude = 0.28;
 
+        // The smaller inner armour disc needs a calmer edge so the same
+        // travelling wave does not visually overwhelm its shorter fill arc.
         const double amplitude = std::min(
             radius * 2.0 * 0.012,
-            radius * 2.0 * fraction * 0.18);
+            radius * 2.0 * fraction * 0.18) *
+            std::clamp(waveAmplitudeScale, 0.0, 1.0);
         const double baseSweep = fraction * twoPi;
 
         const auto endAngleAt = [&](double radialFraction) noexcept
@@ -241,7 +245,7 @@ namespace bhrv
             result.armorForeground = enableWaveEffect
                 ? BuildWaveRingFan(center, visuals.innerArmor.radius, cameraAngle,
                     visuals.innerArmor.foregroundSweep, visuals.innerArmor.color,
-                    elapsedSeconds, 1.4)
+                    elapsedSeconds, 0.0, 0.35)
                 : BuildRingFan(center, visuals.innerArmor.radius, cameraAngle,
                     visuals.innerArmor.foregroundSweep, visuals.innerArmor.color);
         }

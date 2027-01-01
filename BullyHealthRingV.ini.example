@@ -28,5 +28,6 @@ ShowArmorRing=1
 ; The inner armour ring is always hidden when armour reaches zero.
 ; This behaviour is mandatory and cannot be disabled.
 ; Inner ring radius as a fraction of the outer ring radius.
-ArmorRingRadiusScale=0.62
+; Increased so the armour band sits close to the inner edge of the health band.
+ArmorRingRadiusScale=0.82
 

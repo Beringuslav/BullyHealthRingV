@@ -8,7 +8,7 @@ namespace bhrv
     {
         bool showArmorRing{ true };
         double outerHealthRadius{ 0.7 };
-        double innerArmorRadiusScale{ 0.62 };
+        double innerArmorRadiusScale{ 0.82 };
     };
 
     struct PedMeterValues
@@ -34,6 +34,12 @@ namespace bhrv
         RingLayer outerHealth{};
         RingLayer innerArmor{};
     };
+
+    // Pause/front-end menus should not retain world-space ped indicators.
+    inline bool ShouldRenderWorldMeters(bool pauseMenuActive) noexcept
+    {
+        return !pauseMenuActive;
+    }
 
     inline PedRingVisuals BuildPedRingVisuals(
         const PedRingSettings& settings,

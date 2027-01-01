@@ -88,6 +88,7 @@ namespace
     constexpr UINT64 HASH_GET_ASPECT_RATIO = 0xF1307EF624A80D87ULL;
     constexpr UINT64 HASH_GET_GAME_TIMER = 0x9CD27B0045628463ULL;
     constexpr UINT64 HASH_GET_GROUND_Z_FOR_3D_COORD = 0xC906A7DAB05C8D2BULL;
+    constexpr UINT64 HASH_IS_PAUSE_MENU_ACTIVE = 0xB0034A223497FFCBULL;
 
     template <typename T>
     UINT64 PackNativeArgument(T value) noexcept
@@ -199,7 +200,7 @@ GroundLift=0.04
 ShowArmorRing=1
 ; The inner armour ring is always hidden when armour reaches zero.
 ; This behaviour is mandatory and cannot be disabled.
-ArmorRingRadiusScale=0.62
+ArmorRingRadiusScale=0.82
 )ini";
 
     void InitialisePaths()
@@ -369,6 +370,16 @@ ArmorRingRadiusScale=0.62
 
     void BuildFrame()
     {
+        // Present callbacks also run while the pause map/front-end is open.
+        // Publish an empty frame so no world-space rings remain over the UI.
+        const bool pauseMenuActive =
+            CallNative<bool>(HASH_IS_PAUSE_MENU_ACTIVE);
+        if (!bhrv::ShouldRenderWorldMeters(pauseMenuActive))
+        {
+            g_renderer.PublishFrame({});
+            return;
+        }
+
         const int playerId = CallNative<int>(HASH_PLAYER_ID);
         const int playerPed = CallNative<int>(HASH_GET_PLAYER_PED, playerId);
         if (playerPed == 0)

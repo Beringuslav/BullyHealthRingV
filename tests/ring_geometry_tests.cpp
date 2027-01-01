@@ -113,6 +113,22 @@ int main()
     assert(animatedMeshes.healthForeground.triangleList.size() == RingSegments * 6);
     assert(animatedMeshes.armorForeground.triangleList.size() == RingSegments * 6);
 
+    // Armour keeps the travelling wave, but with a damped edge and the same
+    // phase as health so the nested meters read as one coordinated indicator.
+    const auto fullWaveHealth = BuildWaveRingFan(
+        center, visuals.outerHealth.radius, 0.25, 0.5, tint, 1.0, 0.0);
+    const auto fullWaveArmor = BuildWaveRingFan(
+        center, visuals.innerArmor.radius, 0.25, 0.5, tint, 1.0, 0.0, 0.35);
+    const double healthEdgeAngle = std::atan2(
+        fullWaveHealth.triangleList[2].position.y - center.y,
+        fullWaveHealth.triangleList[2].position.x - center.x);
+    const double armorEdgeAngle = std::atan2(
+        fullWaveArmor.triangleList[2].position.y - center.y,
+        fullWaveArmor.triangleList[2].position.x - center.x);
+    const double baseEdgeAngle = 0.25 - RingPi;
+    assert(std::abs(armorEdgeAngle - baseEdgeAngle) <
+           std::abs(healthEdgeAngle - baseEdgeAngle));
+
     visuals.innerArmor.visible = false;
     const auto healthOnly = BuildPedRingMeshes(center, 0.25, visuals, false, 0.0);
     assert(healthOnly.armorBackground.triangleFan.empty());

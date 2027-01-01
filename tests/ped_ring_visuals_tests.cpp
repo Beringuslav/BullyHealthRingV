@@ -7,6 +7,10 @@ using namespace bhrv;
 int main()
 {
     PedRingSettings settings{};
+    assert(settings.innerArmorRadiusScale == 0.82);
+    assert(ShouldRenderWorldMeters(false));
+    assert(!ShouldRenderWorldMeters(true));
+
     PedMeterValues values{ 80.0, 100.0, 40.0, 100.0 };
     const auto both = BuildPedRingVisuals(settings, values);
 
