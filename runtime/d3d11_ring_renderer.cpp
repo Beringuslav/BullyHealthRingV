@@ -465,7 +465,7 @@ namespace bhrv
             // D3D11 will then render the projected world rings without scene
             // occlusion, so they may appear through nearby objects. This is
             // preferable to silently suppressing every ring at Present.
-            DebugMessage("BullyHealthRingV renderer: no D3D11 depth buffer was bound at Present; drawing rings without depth testing (temporary visual fallback).\\r\\n");
+            DebugMessage("BullyHealthRingV renderer: no D3D11 depth buffer was bound at Present; depth testing explicitly disabled for fallback drawing.\\r\\n");
         }
 
         ComPtr<ID3D11DepthStencilState> previousDepth;
@@ -490,7 +490,9 @@ namespace bhrv
         if (!m_depthState || m_depthFunction != depthFunction)
         {
             D3D11_DEPTH_STENCIL_DESC depthDesc{};
-            depthDesc.DepthEnable = TRUE;
+            // GTA may unbind the depth-stencil view before Present. In that
+            // case explicitly disable depth testing for the fallback pass.
+            depthDesc.DepthEnable = depthView != nullptr ? TRUE : FALSE;
             depthDesc.DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ZERO;
             depthDesc.DepthFunc = depthFunction;
             const HRESULT hr = m_device->CreateDepthStencilState(
