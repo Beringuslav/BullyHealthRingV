@@ -199,10 +199,10 @@ namespace bhrv
             visuals.outerHealth.backgroundSweep, OpaqueWhiteTint);
         result.healthForeground = enableWaveEffect
             ? BuildWaveRingFan(center, visuals.outerHealth.radius, cameraAngle,
-                visuals.outerHealth.foregroundSweep, visuals.outerHealth.colors.fill,
+                visuals.outerHealth.foregroundSweep, visuals.outerHealth.color,
                 elapsedSeconds, 0.0)
             : BuildRingFan(center, visuals.outerHealth.radius, cameraAngle,
-                visuals.outerHealth.foregroundSweep, visuals.outerHealth.colors.fill);
+                visuals.outerHealth.foregroundSweep, visuals.outerHealth.color);
 
         if (visuals.innerArmor.visible)
         {
@@ -211,10 +211,10 @@ namespace bhrv
                 visuals.innerArmor.backgroundSweep, OpaqueWhiteTint);
             result.armorForeground = enableWaveEffect
                 ? BuildWaveRingFan(center, visuals.innerArmor.radius, cameraAngle,
-                    visuals.innerArmor.foregroundSweep, visuals.innerArmor.colors.fill,
+                    visuals.innerArmor.foregroundSweep, visuals.innerArmor.color,
                     elapsedSeconds, 1.4)
                 : BuildRingFan(center, visuals.innerArmor.radius, cameraAngle,
-                    visuals.innerArmor.foregroundSweep, visuals.innerArmor.colors.fill);
+                    visuals.innerArmor.foregroundSweep, visuals.innerArmor.color);
         }
         return result;
     }
