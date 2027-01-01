@@ -28,7 +28,7 @@ Script Hook V and the ASI loader are dependencies and are not included in this r
 
 - Keep the original 3D ring on the ground under peds.
 - Reuse only the original paired `hpfg.png` and `hpbg.png` textures for both meters, preserving their RGBA data and distressed pattern.
-- For each meter, draw the complete semi-transparent `hpbg.png` base first, then draw the value-dependent `hpfg.png` arc over it. Tint the foreground through vertex colours: white pixels receive the HUD tint and black marks remain black. Preserve source alpha through alpha blending.
+- For each meter, draw the complete semi-transparent `hpbg.png` base first, then draw the value-dependent `hpfg.png` arc over it. Tint the foreground through vertex colours: white pixels receive the health palette or fixed armour grey, while black distress marks remain black. Preserve source alpha through alpha blending.
 - Outer ring = health; inner ring = armour.
 - The inner armour ring is always hidden when armour reaches zero; this is mandatory and is not an INI option.
 - Tint the health fill with a smooth, evenly spaced four-stop palette: 100% `#62AF02`, 66.7% `#CC6305`, 33.3% `#A61C2E`, and 0% `#000000`.

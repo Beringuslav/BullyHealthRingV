@@ -37,12 +37,12 @@ int main()
     visuals.outerHealth.radius = 0.7;
     visuals.outerHealth.backgroundSweep = 1.0;
     visuals.outerHealth.foregroundSweep = 0.75;
-    visuals.outerHealth.color = tint;
+    visuals.outerHealth.colors.fill = tint;
     visuals.innerArmor.visible = true;
     visuals.innerArmor.radius = 0.4;
     visuals.innerArmor.backgroundSweep = 1.0;
     visuals.innerArmor.foregroundSweep = 0.5;
-    visuals.innerArmor.color = Rgba8{ 1, 2, 3, 255 };
+    visuals.innerArmor.colors.fill = Rgba8{ 1, 2, 3, 255 };
 
     const auto both = BuildPedRingTriangles(center, 0.0, visuals, false, 0.0);
     assert(both.healthBackground.size() == RingSegments);
@@ -56,6 +56,7 @@ int main()
     assert(healthOnly.armorBackground.empty());
     assert(healthOnly.armorForeground.empty());
 
+    visuals.innerArmor.visible = true;
     const auto waved = BuildPedRingTriangles(center, 0.0, visuals, true, 1.0);
     assert(waved.healthForeground.size() == RingSegments * 2);
     assert(waved.armorForeground.size() == RingSegments * 2);
