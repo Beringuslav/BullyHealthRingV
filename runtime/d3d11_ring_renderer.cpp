@@ -1,0 +1,492 @@
+#include "bhrv/d3d11_ring_renderer.hpp"
+
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <Windows.h>
+#include <d3dcompiler.h>
+#include <wincodec.h>
+
+#include <algorithm>
+#include <cstdint>
+#include <limits>
+#include <vector>
+
+using Microsoft::WRL::ComPtr;
+
+namespace bhrv
+{
+    namespace
+    {
+        constexpr char VertexShaderSource[] = R"(
+            struct VSInput
+            {
+                float3 position : POSITION;
+                float2 uv : TEXCOORD0;
+                float4 color : COLOR0;
+            };
+
+            struct VSOutput
+            {
+                float4 position : SV_POSITION;
+                float2 uv : TEXCOORD0;
+                float4 color : COLOR0;
+            };
+
+            VSOutput VSMain(VSInput input)
+            {
+                VSOutput output;
+                output.position = float4(input.position, 1.0f);
+                output.uv = input.uv;
+                output.color = input.color;
+                return output;
+            }
+        )";
+
+        constexpr char PixelShaderSource[] = R"(
+            Texture2D ringTexture : register(t0);
+            SamplerState ringSampler : register(s0);
+
+            struct PSInput
+            {
+                float4 position : SV_POSITION;
+                float2 uv : TEXCOORD0;
+                float4 color : COLOR0;
+            };
+
+            float4 PSMain(PSInput input) : SV_TARGET
+            {
+                return ringTexture.Sample(ringSampler, input.uv) * input.color;
+            }
+        )";
+
+        void DebugMessage(const char* message) noexcept
+        {
+            OutputDebugStringA(message);
+        }
+
+        class PipelineStateGuard
+        {
+        public:
+            explicit PipelineStateGuard(ID3D11DeviceContext* context)
+                : m_context(context)
+            {
+                context->IAGetInputLayout(m_layout.GetAddressOf());
+                context->IAGetPrimitiveTopology(&m_topology);
+                context->IAGetVertexBuffers(0, 1, m_vertexBuffer.GetAddressOf(),
+                    &m_vertexStride, &m_vertexOffset);
+                context->VSGetShader(m_vs.GetAddressOf(), nullptr, nullptr);
+                context->PSGetShader(m_ps.GetAddressOf(), nullptr, nullptr);
+                context->GSGetShader(m_gs.GetAddressOf(), nullptr, nullptr);
+                context->HSGetShader(m_hs.GetAddressOf(), nullptr, nullptr);
+                context->DSGetShader(m_ds.GetAddressOf(), nullptr, nullptr);
+                context->PSGetShaderResources(0, 1, m_srv.GetAddressOf());
+                context->PSGetSamplers(0, 1, m_sampler.GetAddressOf());
+                context->OMGetBlendState(m_blend.GetAddressOf(), m_blendFactor, &m_sampleMask);
+                context->OMGetDepthStencilState(m_depth.GetAddressOf(), &m_stencilRef);
+                context->RSGetState(m_rasterizer.GetAddressOf());
+            }
+
+            ~PipelineStateGuard()
+            {
+                if (!m_context)
+                    return;
+
+                m_context->IASetInputLayout(m_layout.Get());
+                m_context->IASetPrimitiveTopology(m_topology);
+                ID3D11Buffer* vb = m_vertexBuffer.Get();
+                m_context->IASetVertexBuffers(0, 1, &vb, &m_vertexStride, &m_vertexOffset);
+                m_context->VSSetShader(m_vs.Get(), nullptr, 0);
+                m_context->PSSetShader(m_ps.Get(), nullptr, 0);
+                m_context->GSSetShader(m_gs.Get(), nullptr, 0);
+                m_context->HSSetShader(m_hs.Get(), nullptr, 0);
+                m_context->DSSetShader(m_ds.Get(), nullptr, 0);
+                ID3D11ShaderResourceView* srv = m_srv.Get();
+                m_context->PSSetShaderResources(0, 1, &srv);
+                ID3D11SamplerState* sampler = m_sampler.Get();
+                m_context->PSSetSamplers(0, 1, &sampler);
+                m_context->OMSetBlendState(m_blend.Get(), m_blendFactor, m_sampleMask);
+                m_context->OMSetDepthStencilState(m_depth.Get(), m_stencilRef);
+                m_context->RSSetState(m_rasterizer.Get());
+            }
+
+            PipelineStateGuard(const PipelineStateGuard&) = delete;
+            PipelineStateGuard& operator=(const PipelineStateGuard&) = delete;
+
+        private:
+            ID3D11DeviceContext* m_context{};
+            ComPtr<ID3D11InputLayout> m_layout;
+            ComPtr<ID3D11Buffer> m_vertexBuffer;
+            ComPtr<ID3D11VertexShader> m_vs;
+            ComPtr<ID3D11PixelShader> m_ps;
+            ComPtr<ID3D11GeometryShader> m_gs;
+            ComPtr<ID3D11HullShader> m_hs;
+            ComPtr<ID3D11DomainShader> m_ds;
+            ComPtr<ID3D11ShaderResourceView> m_srv;
+            ComPtr<ID3D11SamplerState> m_sampler;
+            ComPtr<ID3D11BlendState> m_blend;
+            ComPtr<ID3D11DepthStencilState> m_depth;
+            ComPtr<ID3D11RasterizerState> m_rasterizer;
+            D3D11_PRIMITIVE_TOPOLOGY m_topology{ D3D11_PRIMITIVE_TOPOLOGY_UNDEFINED };
+            UINT m_vertexStride{};
+            UINT m_vertexOffset{};
+            FLOAT m_blendFactor[4]{};
+            UINT m_sampleMask{ 0xffffffff };
+            UINT m_stencilRef{};
+        };
+    }
+
+    void D3D11RingRenderer::SetTexturePaths(
+        std::wstring backgroundPath, std::wstring foregroundPath)
+    {
+        std::lock_guard<std::mutex> lock(m_pathMutex);
+        m_backgroundPath = std::move(backgroundPath);
+        m_foregroundPath = std::move(foregroundPath);
+        m_resourcesReady = false;
+    }
+
+    void D3D11RingRenderer::PublishFrame(
+        std::vector<D3D11RingDrawCommand>&& commands)
+    {
+        std::lock_guard<std::mutex> lock(m_frameMutex);
+        m_pendingFrame = std::move(commands);
+        m_hasPendingFrame = true;
+    }
+
+    bool D3D11RingRenderer::UsesReversedDepth() const noexcept
+    {
+        return m_reversedDepth.load(std::memory_order_relaxed);
+    }
+
+    bool D3D11RingRenderer::CreateTextureFromPng(
+        const std::wstring& path,
+        ComPtr<ID3D11ShaderResourceView>& output)
+    {
+        const HRESULT comResult = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+        if (FAILED(comResult) && comResult != RPC_E_CHANGED_MODE)
+            return false;
+
+        ComPtr<IWICImagingFactory> factory;
+        HRESULT hr = CoCreateInstance(CLSID_WICImagingFactory, nullptr,
+            CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&factory));
+        if (FAILED(hr))
+            return false;
+
+        ComPtr<IWICBitmapDecoder> decoder;
+        hr = factory->CreateDecoderFromFilename(path.c_str(), nullptr,
+            GENERIC_READ, WICDecodeMetadataCacheOnLoad, &decoder);
+        if (FAILED(hr))
+            return false;
+
+        ComPtr<IWICBitmapFrameDecode> frame;
+        hr = decoder->GetFrame(0, &frame);
+        if (FAILED(hr))
+            return false;
+
+        UINT width = 0;
+        UINT height = 0;
+        hr = frame->GetSize(&width, &height);
+        if (FAILED(hr) || width == 0 || height == 0 ||
+            width > (std::numeric_limits<UINT>::max() / 4))
+            return false;
+
+        const std::uint64_t byteCount =
+            static_cast<std::uint64_t>(width) * height * 4;
+        if (byteCount > std::numeric_limits<UINT>::max())
+            return false;
+
+        ComPtr<IWICFormatConverter> converter;
+        hr = factory->CreateFormatConverter(&converter);
+        if (FAILED(hr))
+            return false;
+
+        hr = converter->Initialize(frame.Get(), GUID_WICPixelFormat32bppRGBA,
+            WICBitmapDitherTypeNone, nullptr, 0.0, WICBitmapPaletteTypeCustom);
+        if (FAILED(hr))
+            return false;
+
+        std::vector<std::uint8_t> pixels(static_cast<std::size_t>(byteCount));
+        hr = converter->CopyPixels(nullptr, width * 4,
+            static_cast<UINT>(pixels.size()), pixels.data());
+        if (FAILED(hr))
+            return false;
+
+        D3D11_TEXTURE2D_DESC textureDesc{};
+        textureDesc.Width = width;
+        textureDesc.Height = height;
+        textureDesc.MipLevels = 1;
+        textureDesc.ArraySize = 1;
+        textureDesc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+        textureDesc.SampleDesc.Count = 1;
+        textureDesc.Usage = D3D11_USAGE_DEFAULT;
+        textureDesc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+
+        D3D11_SUBRESOURCE_DATA initialData{};
+        initialData.pSysMem = pixels.data();
+        initialData.SysMemPitch = width * 4;
+
+        ComPtr<ID3D11Texture2D> texture;
+        hr = m_device->CreateTexture2D(&textureDesc, &initialData, &texture);
+        if (FAILED(hr))
+            return false;
+
+        hr = m_device->CreateShaderResourceView(texture.Get(), nullptr, &output);
+        return SUCCEEDED(hr);
+    }
+
+    bool D3D11RingRenderer::CreatePipeline()
+    {
+        ComPtr<ID3DBlob> vertexCode;
+        ComPtr<ID3DBlob> errors;
+        HRESULT hr = D3DCompile(VertexShaderSource, sizeof(VertexShaderSource) - 1,
+            nullptr, nullptr, nullptr, "VSMain", "vs_4_0",
+            D3DCOMPILE_ENABLE_STRICTNESS, 0, &vertexCode, &errors);
+        if (FAILED(hr))
+        {
+            if (errors)
+                DebugMessage(static_cast<const char*>(errors->GetBufferPointer()));
+            return false;
+        }
+
+        ComPtr<ID3DBlob> pixelCode;
+        errors.Reset();
+        hr = D3DCompile(PixelShaderSource, sizeof(PixelShaderSource) - 1,
+            nullptr, nullptr, nullptr, "PSMain", "ps_4_0",
+            D3DCOMPILE_ENABLE_STRICTNESS, 0, &pixelCode, &errors);
+        if (FAILED(hr))
+        {
+            if (errors)
+                DebugMessage(static_cast<const char*>(errors->GetBufferPointer()));
+            return false;
+        }
+
+        hr = m_device->CreateVertexShader(vertexCode->GetBufferPointer(),
+            vertexCode->GetBufferSize(), nullptr, &m_vertexShader);
+        if (FAILED(hr))
+            return false;
+
+        hr = m_device->CreatePixelShader(pixelCode->GetBufferPointer(),
+            pixelCode->GetBufferSize(), nullptr, &m_pixelShader);
+        if (FAILED(hr))
+            return false;
+
+        const D3D11_INPUT_ELEMENT_DESC elements[] = {
+            { "POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 0,
+                D3D11_INPUT_PER_VERTEX_DATA, 0 },
+            { "TEXCOORD", 0, DXGI_FORMAT_R32G32_FLOAT, 0, 12,
+                D3D11_INPUT_PER_VERTEX_DATA, 0 },
+            { "COLOR", 0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, 20,
+                D3D11_INPUT_PER_VERTEX_DATA, 0 }
+        };
+        hr = m_device->CreateInputLayout(elements, ARRAYSIZE(elements),
+            vertexCode->GetBufferPointer(), vertexCode->GetBufferSize(), &m_inputLayout);
+        if (FAILED(hr))
+            return false;
+
+        D3D11_SAMPLER_DESC samplerDesc{};
+        samplerDesc.Filter = D3D11_FILTER_MIN_MAG_MIP_LINEAR;
+        samplerDesc.AddressU = D3D11_TEXTURE_ADDRESS_CLAMP;
+        samplerDesc.AddressV = D3D11_TEXTURE_ADDRESS_CLAMP;
+        samplerDesc.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP;
+        samplerDesc.MaxLOD = D3D11_FLOAT32_MAX;
+        hr = m_device->CreateSamplerState(&samplerDesc, &m_sampler);
+        if (FAILED(hr))
+            return false;
+
+        D3D11_BLEND_DESC blendDesc{};
+        auto& blend = blendDesc.RenderTarget[0];
+        blend.BlendEnable = TRUE;
+        blend.SrcBlend = D3D11_BLEND_SRC_ALPHA;
+        blend.DestBlend = D3D11_BLEND_INV_SRC_ALPHA;
+        blend.BlendOp = D3D11_BLEND_OP_ADD;
+        blend.SrcBlendAlpha = D3D11_BLEND_ONE;
+        blend.DestBlendAlpha = D3D11_BLEND_INV_SRC_ALPHA;
+        blend.BlendOpAlpha = D3D11_BLEND_OP_ADD;
+        blend.RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
+        hr = m_device->CreateBlendState(&blendDesc, &m_blendState);
+        if (FAILED(hr))
+            return false;
+
+        D3D11_RASTERIZER_DESC rasterDesc{};
+        rasterDesc.FillMode = D3D11_FILL_SOLID;
+        rasterDesc.CullMode = D3D11_CULL_NONE;
+        rasterDesc.DepthClipEnable = TRUE;
+        rasterDesc.MultisampleEnable = TRUE;
+        hr = m_device->CreateRasterizerState(&rasterDesc, &m_rasterizerState);
+        return SUCCEEDED(hr);
+    }
+
+    bool D3D11RingRenderer::EnsureVertexBuffer(std::size_t vertexCount)
+    {
+        if (vertexCount <= m_vertexCapacity && m_vertexBuffer)
+            return true;
+
+        const std::size_t capacity = std::max<std::size_t>(vertexCount, 4096);
+        if (capacity > (std::numeric_limits<UINT>::max() / sizeof(D3D11RingVertex)))
+            return false;
+
+        D3D11_BUFFER_DESC desc{};
+        desc.ByteWidth = static_cast<UINT>(capacity * sizeof(D3D11RingVertex));
+        desc.Usage = D3D11_USAGE_DYNAMIC;
+        desc.BindFlags = D3D11_BIND_VERTEX_BUFFER;
+        desc.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
+
+        ComPtr<ID3D11Buffer> buffer;
+        const HRESULT hr = m_device->CreateBuffer(&desc, nullptr, &buffer);
+        if (FAILED(hr))
+            return false;
+
+        m_vertexBuffer = std::move(buffer);
+        m_vertexCapacity = capacity;
+        return true;
+    }
+
+    bool D3D11RingRenderer::EnsureResources(IDXGISwapChain* swapChain)
+    {
+        if (!swapChain)
+            return false;
+
+        ComPtr<ID3D11Device> device;
+        HRESULT hr = swapChain->GetDevice(IID_PPV_ARGS(&device));
+        if (FAILED(hr))
+            return false;
+
+        if (m_device.Get() == device.Get() && m_resourcesReady)
+            return true;
+
+        m_device = std::move(device);
+        m_context.Reset();
+        m_device->GetImmediateContext(&m_context);
+
+        std::wstring backgroundPath;
+        std::wstring foregroundPath;
+        {
+            std::lock_guard<std::mutex> lock(m_pathMutex);
+            backgroundPath = m_backgroundPath;
+            foregroundPath = m_foregroundPath;
+        }
+        if (backgroundPath.empty() || foregroundPath.empty())
+            return false;
+
+        m_backgroundTexture.Reset();
+        m_foregroundTexture.Reset();
+        m_vertexBuffer.Reset();
+        m_vertexCapacity = 0;
+
+        if (!CreateTextureFromPng(backgroundPath, m_backgroundTexture) ||
+            !CreateTextureFromPng(foregroundPath, m_foregroundTexture) ||
+            !CreatePipeline())
+        {
+            DebugMessage("BullyHealthRingV: failed to initialise Direct3D 11 ring resources.\n");
+            m_resourcesReady = false;
+            return false;
+        }
+
+        m_resourcesReady = true;
+        return true;
+    }
+
+    void D3D11RingRenderer::OnPresent(void* swapChain)
+    {
+        auto* chain = static_cast<IDXGISwapChain*>(swapChain);
+        if (!EnsureResources(chain))
+            return;
+
+        {
+            std::lock_guard<std::mutex> lock(m_frameMutex);
+            if (m_hasPendingFrame)
+            {
+                m_currentFrame.swap(m_pendingFrame);
+                m_pendingFrame.clear();
+                m_hasPendingFrame = false;
+            }
+        }
+        DrawFrame();
+    }
+
+    void D3D11RingRenderer::DrawFrame()
+    {
+        if (!m_context || !m_resourcesReady || m_currentFrame.empty())
+            return;
+
+        ComPtr<ID3D11RenderTargetView> renderTarget;
+        ComPtr<ID3D11DepthStencilView> depthView;
+        m_context->OMGetRenderTargets(1, &renderTarget, &depthView);
+        if (!renderTarget || !depthView)
+            return;
+
+        ComPtr<ID3D11DepthStencilState> previousDepth;
+        UINT stencilRef = 0;
+        m_context->OMGetDepthStencilState(&previousDepth, &stencilRef);
+
+        D3D11_DEPTH_STENCIL_DESC previousDepthDesc{};
+        if (previousDepth)
+            previousDepth->GetDesc(&previousDepthDesc);
+
+        const bool reversed = previousDepth &&
+            (previousDepthDesc.DepthFunc == D3D11_COMPARISON_GREATER ||
+             previousDepthDesc.DepthFunc == D3D11_COMPARISON_GREATER_EQUAL);
+        m_reversedDepth.store(reversed, std::memory_order_relaxed);
+
+        const D3D11_COMPARISON_FUNC depthFunction =
+            previousDepth && previousDepthDesc.DepthEnable
+                ? previousDepthDesc.DepthFunc
+                : (reversed ? D3D11_COMPARISON_GREATER_EQUAL
+                            : D3D11_COMPARISON_LESS_EQUAL);
+
+        if (!m_depthState || m_depthFunction != depthFunction)
+        {
+            D3D11_DEPTH_STENCIL_DESC depthDesc{};
+            depthDesc.DepthEnable = TRUE;
+            depthDesc.DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ZERO;
+            depthDesc.DepthFunc = depthFunction;
+            const HRESULT hr = m_device->CreateDepthStencilState(
+                &depthDesc, &m_depthState);
+            if (FAILED(hr))
+                return;
+            m_depthFunction = depthFunction;
+        }
+
+        PipelineStateGuard stateGuard(m_context.Get());
+
+        m_context->IASetInputLayout(m_inputLayout.Get());
+        m_context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+        m_context->VSSetShader(m_vertexShader.Get(), nullptr, 0);
+        m_context->PSSetShader(m_pixelShader.Get(), nullptr, 0);
+        m_context->GSSetShader(nullptr, nullptr, 0);
+        m_context->HSSetShader(nullptr, nullptr, 0);
+        m_context->DSSetShader(nullptr, nullptr, 0);
+        m_context->OMSetBlendState(m_blendState.Get(), nullptr, 0xffffffff);
+        m_context->OMSetDepthStencilState(m_depthState.Get(), stencilRef);
+        m_context->RSSetState(m_rasterizerState.Get());
+        ID3D11SamplerState* sampler = m_sampler.Get();
+        m_context->PSSetSamplers(0, 1, &sampler);
+
+        for (const auto& command : m_currentFrame)
+        {
+            if (command.vertices.empty() ||
+                !EnsureVertexBuffer(command.vertices.size()))
+                continue;
+
+            D3D11_MAPPED_SUBRESOURCE mapped{};
+            if (FAILED(m_context->Map(m_vertexBuffer.Get(), 0,
+                D3D11_MAP_WRITE_DISCARD, 0, &mapped)))
+                continue;
+
+            const std::size_t bytes =
+                command.vertices.size() * sizeof(D3D11RingVertex);
+            std::memcpy(mapped.pData, command.vertices.data(), bytes);
+            m_context->Unmap(m_vertexBuffer.Get(), 0);
+
+            const UINT stride = sizeof(D3D11RingVertex);
+            const UINT offset = 0;
+            ID3D11Buffer* vertexBuffer = m_vertexBuffer.Get();
+            m_context->IASetVertexBuffers(0, 1, &vertexBuffer, &stride, &offset);
+
+            ID3D11ShaderResourceView* texture = command.foreground
+                ? m_foregroundTexture.Get() : m_backgroundTexture.Get();
+            m_context->PSSetShaderResources(0, 1, &texture);
+            m_context->Draw(static_cast<UINT>(command.vertices.size()), 0);
+        }
+    }
+}

@@ -12,6 +12,14 @@ endif()
 
 include(CTest)
 
+add_library(BullyHealthRingVRender STATIC
+    runtime/d3d11_ring_renderer.cpp
+)
+target_include_directories(BullyHealthRingVRender PUBLIC include)
+target_compile_features(BullyHealthRingVRender PUBLIC cxx_std_17)
+target_compile_definitions(BullyHealthRingVRender PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
+target_link_libraries(BullyHealthRingVRender PUBLIC d3d11 dxgi d3dcompiler windowscodecs ole32)
+
 if(BUILD_TESTING)
     add_executable(BullyHealthRingVHealthMeterTests
         tests/health_meter_color_tests.cpp
