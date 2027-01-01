@@ -33,4 +33,11 @@ if(BUILD_TESTING)
     target_include_directories(BullyHealthRingVPedRingVisualsTests PRIVATE include)
     target_compile_features(BullyHealthRingVPedRingVisualsTests PRIVATE cxx_std_17)
     add_test(NAME BullyHealthRingV.PedRingVisuals COMMAND BullyHealthRingVPedRingVisualsTests)
+
+    add_executable(BullyHealthRingVTextureCompositingTests
+        tests/texture_compositing_tests.cpp
+    )
+    target_include_directories(BullyHealthRingVTextureCompositingTests PRIVATE include)
+    target_compile_features(BullyHealthRingVTextureCompositingTests PRIVATE cxx_std_17)
+    add_test(NAME BullyHealthRingV.TextureCompositing COMMAND BullyHealthRingVTextureCompositingTests)
 endif()

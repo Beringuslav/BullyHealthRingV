@@ -2,15 +2,15 @@
 
 This directory contains the original paired source textures used by BullyHealthRingV:
 
-- `hpbg.png`: the semi-transparent base ring, including its distressed marks.
-- `hpfg.png`: the white foreground ring with matching black distressed marks.
+- `hpbg.png`: the semi-transparent base texture, including its distressed marks.
+- `hpfg.png`: the white foreground texture with matching black distressed marks.
 
-They are not interchangeable mask files. The original BullyHealthRing rendering sequence is:
+They are a paired texture set, not interchangeable mask files. The original BullyHealthRing source renders them in this order:
 
-1. Draw the complete `hpbg` ring as the base layer.
-2. Draw `hpfg` over it as a value-dependent arc (the foreground sweep represents the current meter value).
-3. Apply the meter tint to the foreground through vertex colour modulation while preserving the source texture's black marks and alpha channel.
-4. Use alpha blending; do not turn black pixels into transparency, flatten either image, or regenerate either texture.
+1. Draw the complete `hpbg` base layer.
+2. Draw the value-dependent `hpfg` foreground sweep over it.
+3. Modulate the foreground texture with the selected HUD colour using vertex colour. White pixels receive the tint; black distressed marks stay black.
+4. Use alpha blending and preserve the source alpha of both PNGs. In particular, do not flatten the semi-transparent `hpbg`, turn black pixels into transparency, or regenerate either image.
 
 The same two unchanged source textures are reused for both indicators:
 - outer ring: NPC health;
