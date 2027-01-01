@@ -20,6 +20,19 @@ target_compile_features(BullyHealthRingVRender PUBLIC cxx_std_17)
 target_compile_definitions(BullyHealthRingVRender PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
 target_link_libraries(BullyHealthRingVRender PUBLIC d3d11 dxgi d3dcompiler windowscodecs ole32)
 
+add_library(BullyHealthRingVRuntime SHARED
+    runtime/plugin.cpp
+)
+target_include_directories(BullyHealthRingVRuntime PRIVATE include)
+target_compile_features(BullyHealthRingVRuntime PRIVATE cxx_std_17)
+target_compile_definitions(BullyHealthRingVRuntime PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
+target_link_libraries(BullyHealthRingVRuntime PRIVATE BullyHealthRingVRender)
+set_target_properties(BullyHealthRingVRuntime PROPERTIES
+    PREFIX ""
+    OUTPUT_NAME "BullyHealthRingV"
+    SUFFIX ".asi"
+)
+
 if(BUILD_TESTING)
     add_executable(BullyHealthRingVHealthMeterTests
         tests/health_meter_color_tests.cpp

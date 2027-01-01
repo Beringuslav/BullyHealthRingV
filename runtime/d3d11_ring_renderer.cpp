@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <cstring>
 #include <limits>
 #include <vector>
 
@@ -142,7 +143,7 @@ namespace bhrv
         std::lock_guard<std::mutex> lock(m_pathMutex);
         m_backgroundPath = std::move(backgroundPath);
         m_foregroundPath = std::move(foregroundPath);
-        m_resourcesReady = false;
+        m_resourcesReady.store(false, std::memory_order_relaxed);
     }
 
     void D3D11RingRenderer::PublishFrame(
@@ -351,7 +352,7 @@ namespace bhrv
         if (FAILED(hr))
             return false;
 
-        if (m_device.Get() == device.Get() && m_resourcesReady)
+        if (m_device.Get() == device.Get() && m_resourcesReady.load(std::memory_order_relaxed))
             return true;
 
         m_device = std::move(device);
@@ -382,7 +383,7 @@ namespace bhrv
             return false;
         }
 
-        m_resourcesReady = true;
+        m_resourcesReady.store(true, std::memory_order_relaxed);
         return true;
     }
 
@@ -406,7 +407,7 @@ namespace bhrv
 
     void D3D11RingRenderer::DrawFrame()
     {
-        if (!m_context || !m_resourcesReady || m_currentFrame.empty())
+        if (!m_context || !m_resourcesReady.load(std::memory_order_relaxed) || m_currentFrame.empty())
             return;
 
         ComPtr<ID3D11RenderTargetView> renderTarget;

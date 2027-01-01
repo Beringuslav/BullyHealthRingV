@@ -1,0 +1,540 @@
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <Windows.h>
+
+#include "bhrv/camera_projection.hpp"
+#include "bhrv/config.hpp"
+#include "bhrv/d3d11_ring_renderer.hpp"
+#include "bhrv/textured_poly_submission.hpp"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstdint>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <string>
+#include <type_traits>
+#include <utility>
+#include <vector>
+
+namespace
+{
+    using ScriptEntry = void(*)();
+    using ScriptRegisterFn = void(__cdecl*)(HMODULE, ScriptEntry);
+    using ScriptUnregisterFn = void(__cdecl*)(HMODULE);
+    using ScriptWaitFn = void(__cdecl*)(DWORD);
+    using NativeInitFn = void(__cdecl*)(UINT64);
+    using NativePush64Fn = void(__cdecl*)(UINT64);
+    using NativeCallFn = UINT64* (__cdecl*)();
+    using PresentCallback = void(*)(void*);
+    using PresentCallbackRegisterFn = void(__cdecl*)(PresentCallback);
+    using PresentCallbackUnregisterFn = void(__cdecl*)(PresentCallback);
+    using WorldGetAllPedsFn = int(__cdecl*)(int*, int);
+
+    struct ScriptHookApi
+    {
+        ScriptRegisterFn scriptRegister{};
+        ScriptUnregisterFn scriptUnregister{};
+        ScriptWaitFn scriptWait{};
+        NativeInitFn nativeInit{};
+        NativePush64Fn nativePush64{};
+        NativeCallFn nativeCall{};
+        PresentCallbackRegisterFn presentCallbackRegister{};
+        PresentCallbackUnregisterFn presentCallbackUnregister{};
+        WorldGetAllPedsFn worldGetAllPeds{};
+        bool ready{ false };
+    } g_api;
+
+    struct NativeVector3
+    {
+        float x{};
+        float y{};
+        float z{};
+    };
+
+    bhrv::D3D11RingRenderer g_renderer;
+    HMODULE g_module{};
+    std::filesystem::path g_gameRoot;
+    std::filesystem::path g_iniPath;
+    std::filesystem::path g_logPath;
+    bhrv::ModConfig g_config{};
+    ULONGLONG g_lastConfigReload{};
+    ULONGLONG g_lastStatsLog{};
+    std::uint32_t g_frameCount{};
+
+    constexpr UINT64 HASH_PLAYER_ID = 0x4F8644AF03D0E0D6ULL;
+    constexpr UINT64 HASH_GET_PLAYER_PED = 0x43A66C31C68491C0ULL;
+    constexpr UINT64 HASH_GET_ENTITY_COORDS = 0x3FEF770D40960D5AULL;
+    constexpr UINT64 HASH_GET_ENTITY_HEALTH = 0xEEF059FAD016D209ULL;
+    constexpr UINT64 HASH_GET_ENTITY_MAX_HEALTH = 0x15D757606D170C3CULL;
+    constexpr UINT64 HASH_GET_PED_ARMOUR = 0x9483AF821605B1D8ULL;
+    constexpr UINT64 HASH_IS_PED_IN_ANY_VEHICLE = 0x997ABD671D25CA0BULL;
+    constexpr UINT64 HASH_IS_ENTITY_VISIBLE = 0x47D6F43D77935C75ULL;
+    constexpr UINT64 HASH_IS_PED_A_PLAYER = 0x12534C348C6CB68BULL;
+    constexpr UINT64 HASH_IS_PED_HUMAN = 0xB980061DA992779DULL;
+    constexpr UINT64 HASH_IS_PED_IN_COMBAT = 0x4859F1FC66A6278EULL;
+    constexpr UINT64 HASH_GET_ENTITY_PLAYER_IS_FREE_AIMING_AT = 0x2975C866E6713290ULL;
+    constexpr UINT64 HASH_GET_PED_NEARBY_PEDS = 0x23F8F5FC7E8C4A6BULL;
+    constexpr UINT64 HASH_GET_FINAL_RENDERED_CAM_COORD = 0xA200EB1EE790F448ULL;
+    constexpr UINT64 HASH_GET_FINAL_RENDERED_CAM_ROT = 0x5B4E4C817FCC2DFBULL;
+    constexpr UINT64 HASH_GET_FINAL_RENDERED_CAM_FOV = 0x80EC114669DAEFF4ULL;
+    constexpr UINT64 HASH_GET_FINAL_RENDERED_CAM_NEAR_CLIP = 0xD0082607100D7193ULL;
+    constexpr UINT64 HASH_GET_FINAL_RENDERED_CAM_FAR_CLIP = 0xDFC8CBC606FDB0FCULL;
+    constexpr UINT64 HASH_GET_ASPECT_RATIO = 0xF1307EF624A80D87ULL;
+    constexpr UINT64 HASH_GET_GAME_TIMER = 0x9CD27B0045628463ULL;
+
+    template <typename T>
+    UINT64 PackNativeArgument(T value) noexcept
+    {
+        if constexpr (std::is_pointer_v<T>)
+        {
+            return static_cast<UINT64>(reinterpret_cast<std::uintptr_t>(value));
+        }
+        else if constexpr (std::is_same_v<T, bool>)
+        {
+            return value ? 1ULL : 0ULL;
+        }
+        else if constexpr (std::is_floating_point_v<T>)
+        {
+            static_assert(sizeof(T) == sizeof(std::uint32_t));
+            std::uint32_t bits{};
+            std::memcpy(&bits, &value, sizeof(bits));
+            return bits;
+        }
+        else
+        {
+            return static_cast<UINT64>(value);
+        }
+    }
+
+    template <typename T>
+    T UnpackNativeResult(const UINT64* result) noexcept
+    {
+        if constexpr (std::is_same_v<T, NativeVector3>)
+        {
+            NativeVector3 value{};
+            if (result)
+                std::memcpy(&value, result, sizeof(value));
+            return value;
+        }
+        else if constexpr (std::is_same_v<T, float>)
+        {
+            float value{};
+            if (result)
+            {
+                const std::uint32_t bits = static_cast<std::uint32_t>(result[0]);
+                std::memcpy(&value, &bits, sizeof(value));
+            }
+            return value;
+        }
+        else if constexpr (std::is_same_v<T, bool>)
+        {
+            return result && result[0] != 0;
+        }
+        else
+        {
+            return result ? static_cast<T>(result[0]) : T{};
+        }
+    }
+
+    template <typename T, typename... Args>
+    T CallNative(UINT64 hash, Args... args)
+    {
+        g_api.nativeInit(hash);
+        (g_api.nativePush64(PackNativeArgument(args)), ...);
+        return UnpackNativeResult<T>(g_api.nativeCall());
+    }
+
+    bhrv::Vec3 ToVec3(const NativeVector3& value) noexcept
+    {
+        return { value.x, value.y, value.z };
+    }
+
+    void Log(const std::string& message)
+    {
+        if (g_logPath.empty())
+        {
+            OutputDebugStringA((message + "\n").c_str());
+            return;
+        }
+
+        std::ofstream file(g_logPath, std::ios::app);
+        if (file)
+            file << message << '\n';
+    }
+
+    constexpr const char* DefaultIni = R"ini([BullyHealthRingV]
+; NPC selection modes. These options are independent and can be combined.
+ShowTargetedPed=0
+ShowNearbyPeds=1
+ShowAttackingPeds=0
+
+TintByHealth=1
+EnableWaveEffect=1
+SkipPedsInVehicles=1
+RingRadius=0.7
+MaxDistance=25.0
+MaxHeightDiff=6.0
+FootOffset=0.95
+GroundLift=0.04
+
+ShowArmorRing=1
+; The inner armour ring is always hidden when armour reaches zero.
+; This behaviour is mandatory and cannot be disabled.
+ArmorRingRadiusScale=0.62
+)ini";
+
+    void InitialisePaths()
+    {
+        wchar_t executable[MAX_PATH]{};
+        const DWORD length = GetModuleFileNameW(nullptr, executable, MAX_PATH);
+        if (length == 0 || length >= MAX_PATH)
+            return;
+
+        g_gameRoot = std::filesystem::path(executable).parent_path();
+        g_iniPath = g_gameRoot / L"BullyHealthRingV.ini";
+        g_logPath = g_gameRoot / L"BullyHealthRingV.log";
+
+        const auto background = g_gameRoot / L"radardisc" / L"hpbg.png";
+        const auto foreground = g_gameRoot / L"radardisc" / L"hpfg.png";
+        g_renderer.SetTexturePaths(background.wstring(), foreground.wstring());
+
+        if (!std::filesystem::exists(g_iniPath))
+        {
+            std::ofstream file(g_iniPath);
+            if (file)
+                file << DefaultIni;
+        }
+
+        if (!std::filesystem::exists(background))
+            Log("Missing texture: " + background.string());
+        if (!std::filesystem::exists(foreground))
+            Log("Missing texture: " + foreground.string());
+    }
+
+    void ReloadConfig()
+    {
+        std::ifstream file(g_iniPath, std::ios::binary);
+        if (!file)
+        {
+            Log("Unable to read BullyHealthRingV.ini; keeping defaults.");
+            g_config = bhrv::ModConfig{};
+            return;
+        }
+
+        const std::string contents(
+            std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
+        g_config = bhrv::ParseConfig(contents);
+        Log("Configuration loaded.");
+    }
+
+    std::vector<int> GetPedHandles(int playerPed)
+    {
+        if (g_api.worldGetAllPeds)
+        {
+            std::array<int, 2048> handles{};
+            const int count = std::clamp(
+                g_api.worldGetAllPeds(handles.data(), static_cast<int>(handles.size())),
+                0, static_cast<int>(handles.size()));
+            return { handles.begin(), handles.begin() + count };
+        }
+
+        // Standard Script Hook V builds do not all expose worldGetAllPeds.
+        // GET_PED_NEARBY_PEDS is the compatible native fallback. Its output
+        // buffer stores handles in every second slot, starting at index 2.
+        constexpr int maximumPeds = 512;
+        std::array<int, maximumPeds * 2 + 2> buffer{};
+        buffer[0] = maximumPeds;
+        const int found = CallNative<int>(
+            HASH_GET_PED_NEARBY_PEDS, playerPed, buffer.data(), -1);
+        const int count = std::clamp(found, 0, maximumPeds);
+
+        std::vector<int> handles;
+        handles.reserve(static_cast<std::size_t>(count));
+        for (int i = 0; i < count; ++i)
+        {
+            const int handle = buffer[2 + i * 2];
+            if (handle != 0)
+                handles.push_back(handle);
+        }
+        return handles;
+    }
+
+    double Distance(const bhrv::Vec3& a, const bhrv::Vec3& b) noexcept
+    {
+        const double x = a.x - b.x;
+        const double y = a.y - b.y;
+        const double z = a.z - b.z;
+        return std::sqrt(x * x + y * y + z * z);
+    }
+
+    bool ProjectVertex(
+        const bhrv::RingVertex& source,
+        const bhrv::CameraProjection& camera,
+        bhrv::D3D11RingVertex& output)
+    {
+        bhrv::ProjectedPoint projected{};
+        if (!bhrv::ProjectWorldPoint(camera, source.position, projected))
+            return false;
+
+        output = {
+            static_cast<float>(projected.x),
+            static_cast<float>(projected.y),
+            static_cast<float>(projected.depth),
+            static_cast<float>(source.u),
+            static_cast<float>(source.v),
+            source.color.r / 255.0f,
+            source.color.g / 255.0f,
+            source.color.b / 255.0f,
+            source.color.a / 255.0f
+        };
+        return true;
+    }
+
+    void AppendTriangles(
+        std::vector<bhrv::D3D11RingDrawCommand>& commands,
+        const std::vector<bhrv::TexturedTriangle>& triangles,
+        bool foreground,
+        const bhrv::CameraProjection& camera)
+    {
+        bhrv::D3D11RingDrawCommand command{};
+        command.foreground = foreground;
+        command.vertices.reserve(triangles.size() * 3);
+
+        for (const auto& triangle : triangles)
+        {
+            bhrv::D3D11RingVertex a{}, b{}, c{};
+            if (!ProjectVertex(triangle.a, camera, a) ||
+                !ProjectVertex(triangle.b, camera, b) ||
+                !ProjectVertex(triangle.c, camera, c))
+                continue;
+
+            command.vertices.push_back(a);
+            command.vertices.push_back(b);
+            command.vertices.push_back(c);
+        }
+
+        if (!command.vertices.empty())
+            commands.push_back(std::move(command));
+    }
+
+    void BuildFrame()
+    {
+        const int playerId = CallNative<int>(HASH_PLAYER_ID);
+        const int playerPed = CallNative<int>(HASH_GET_PLAYER_PED, playerId);
+        if (playerPed == 0)
+        {
+            g_renderer.PublishFrame({});
+            return;
+        }
+
+        const bhrv::Vec3 playerPosition =
+            ToVec3(CallNative<NativeVector3>(HASH_GET_ENTITY_COORDS, playerPed, false));
+
+        const NativeVector3 cameraPosition =
+            CallNative<NativeVector3>(HASH_GET_FINAL_RENDERED_CAM_COORD);
+        const NativeVector3 cameraRotation =
+            CallNative<NativeVector3>(HASH_GET_FINAL_RENDERED_CAM_ROT, 2);
+        double fov = CallNative<float>(HASH_GET_FINAL_RENDERED_CAM_FOV);
+        double nearClip = CallNative<float>(HASH_GET_FINAL_RENDERED_CAM_NEAR_CLIP);
+        double farClip = CallNative<float>(HASH_GET_FINAL_RENDERED_CAM_FAR_CLIP);
+        double aspect = CallNative<float>(HASH_GET_ASPECT_RATIO, false);
+
+        if (!std::isfinite(fov) || fov <= 1.0 || fov >= 179.0)
+            fov = 55.0;
+        if (!std::isfinite(nearClip) || nearClip <= 0.0)
+            nearClip = 0.1;
+        if (!std::isfinite(farClip) || farClip <= nearClip)
+            farClip = 4000.0;
+        if (!std::isfinite(aspect) || aspect <= 0.1)
+            aspect = 16.0 / 9.0;
+
+        bhrv::CameraProjection camera{};
+        camera.position = ToVec3(cameraPosition);
+        camera.basis = bhrv::BuildGtaCameraBasis(ToVec3(cameraRotation));
+        camera.verticalFovRadians = bhrv::DegreesToRadians(fov);
+        camera.aspectRatio = aspect;
+        camera.nearClip = nearClip;
+        camera.farClip = farClip;
+        camera.reversedDepth = g_renderer.UsesReversedDepth();
+
+        const bool aiming = g_config.pedSelection.showTargetedPed;
+        int targetPed = 0;
+        if (aiming)
+            CallNative<bool>(
+                HASH_GET_ENTITY_PLAYER_IS_FREE_AIMING_AT, playerId, &targetPed);
+
+        const double elapsedSeconds =
+            static_cast<double>(CallNative<int>(HASH_GET_GAME_TIMER)) / 1000.0;
+        const double cameraAngle = bhrv::DegreesToRadians(cameraRotation.z);
+
+        std::vector<bhrv::D3D11RingDrawCommand> commands;
+        const auto pedHandles = GetPedHandles(playerPed);
+        commands.reserve(pedHandles.size() * 4);
+
+        std::size_t selectedCount = 0;
+        for (const int ped : pedHandles)
+        {
+            if (ped == 0 || ped == playerPed)
+                continue;
+            if (CallNative<bool>(HASH_IS_PED_A_PLAYER, ped) ||
+                !CallNative<bool>(HASH_IS_PED_HUMAN, ped) ||
+                !CallNative<bool>(HASH_IS_ENTITY_VISIBLE, ped))
+                continue;
+            if (g_config.skipPedsInVehicles &&
+                CallNative<bool>(HASH_IS_PED_IN_ANY_VEHICLE, ped, false))
+                continue;
+
+            const int health = CallNative<int>(HASH_GET_ENTITY_HEALTH, ped);
+            if (health <= 0)
+                continue;
+
+            const bhrv::Vec3 pedPosition =
+                ToVec3(CallNative<NativeVector3>(HASH_GET_ENTITY_COORDS, ped, false));
+            const double distance = Distance(pedPosition, playerPosition);
+            if (distance > g_config.maxDistance ||
+                std::abs(pedPosition.z - playerPosition.z) > g_config.maxHeightDiff)
+                continue;
+
+            bhrv::PedSelectionState selection{};
+            selection.isTargeted = ped == targetPed;
+            selection.isNearby = distance <= g_config.maxDistance;
+            if (g_config.pedSelection.showAttackingPeds)
+                selection.isAttackingPlayer =
+                    CallNative<bool>(HASH_IS_PED_IN_COMBAT, ped, playerPed);
+
+            if (!bhrv::ShouldDisplayPed(g_config.pedSelection, selection))
+                continue;
+
+            const int maximumHealth = CallNative<int>(HASH_GET_ENTITY_MAX_HEALTH, ped);
+            const int armor = CallNative<int>(HASH_GET_PED_ARMOUR, ped);
+
+            bhrv::PedMeterValues values{};
+            values.health = health;
+            values.maximumHealth = maximumHealth > 0 ? maximumHealth : 100;
+            values.armor = std::max(0, armor);
+            values.maximumArmor = 100.0;
+
+            bhrv::PedRingSettings ringSettings = g_config.rings;
+            ringSettings.outerHealthRadius = g_config.ringRadius;
+            bhrv::PedRingVisuals visuals =
+                bhrv::BuildPedRingVisuals(ringSettings, values);
+            if (!g_config.tintByHealth)
+                visuals.outerHealth.color = { 255, 255, 255, 255 };
+
+            bhrv::Vec3 ringCenter = pedPosition;
+            ringCenter.z -= g_config.footOffset - g_config.groundLift;
+
+            const bhrv::PedRingTriangles triangles =
+                bhrv::BuildPedRingTriangles(ringCenter, cameraAngle, visuals,
+                    g_config.enableWaveEffect, elapsedSeconds);
+
+            // Preserve the original hpbg base -> hpfg value-arc draw order.
+            // Outer health is drawn before the optional inner armour meter.
+            AppendTriangles(commands, triangles.healthBackground, false, camera);
+            AppendTriangles(commands, triangles.healthForeground, true, camera);
+            AppendTriangles(commands, triangles.armorBackground, false, camera);
+            AppendTriangles(commands, triangles.armorForeground, true, camera);
+            ++selectedCount;
+        }
+
+        g_renderer.PublishFrame(std::move(commands));
+
+        if (++g_frameCount % 600 == 0)
+        {
+            Log("Runtime frame " + std::to_string(g_frameCount) +
+                "; peds enumerated=" + std::to_string(pedHandles.size()) +
+                "; selected=" + std::to_string(selectedCount));
+        }
+    }
+
+    void ScriptMain()
+    {
+        InitialisePaths();
+        ReloadConfig();
+        g_lastConfigReload = GetTickCount64();
+        Log("BullyHealthRingV runtime initialised.");
+
+        for (;;)
+        {
+            const ULONGLONG now = GetTickCount64();
+            if (now - g_lastConfigReload >= 2000)
+            {
+                ReloadConfig();
+                g_lastConfigReload = now;
+            }
+
+            BuildFrame();
+            g_api.scriptWait(0);
+        }
+    }
+
+    void OnPresent(void* swapChain)
+    {
+        g_renderer.OnPresent(swapChain);
+    }
+
+    template <typename T>
+    bool ResolveExport(HMODULE module, const char* name, T& output)
+    {
+        output = reinterpret_cast<T>(GetProcAddress(module, name));
+        return output != nullptr;
+    }
+
+    bool ResolveScriptHook()
+    {
+        HMODULE module = GetModuleHandleA("ScriptHookV.dll");
+        if (!module)
+        {
+            OutputDebugStringA("BullyHealthRingV: ScriptHookV.dll is not loaded.\n");
+            return false;
+        }
+
+        const bool required =
+            ResolveExport(module, "scriptRegister", g_api.scriptRegister) &&
+            ResolveExport(module, "scriptUnregister", g_api.scriptUnregister) &&
+            ResolveExport(module, "scriptWait", g_api.scriptWait) &&
+            ResolveExport(module, "nativeInit", g_api.nativeInit) &&
+            ResolveExport(module, "nativePush64", g_api.nativePush64) &&
+            ResolveExport(module, "nativeCall", g_api.nativeCall) &&
+            ResolveExport(module, "presentCallbackRegister", g_api.presentCallbackRegister) &&
+            ResolveExport(module, "presentCallbackUnregister", g_api.presentCallbackUnregister);
+
+        ResolveExport(module, "worldGetAllPeds", g_api.worldGetAllPeds);
+        if (!required)
+        {
+            OutputDebugStringA("BullyHealthRingV: required Script Hook V exports are missing.\n");
+            return false;
+        }
+
+        g_api.ready = true;
+        return true;
+    }
+}
+
+BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID)
+{
+    if (reason == DLL_PROCESS_ATTACH)
+    {
+        g_module = module;
+        DisableThreadLibraryCalls(module);
+
+        if (ResolveScriptHook())
+        {
+            g_api.presentCallbackRegister(&OnPresent);
+            g_api.scriptRegister(module, &ScriptMain);
+        }
+    }
+    else if (reason == DLL_PROCESS_DETACH)
+    {
+        if (g_api.ready)
+        {
+            g_api.presentCallbackUnregister(&OnPresent);
+            g_api.scriptUnregister(g_module);
+        }
+    }
+    return TRUE;
+}
