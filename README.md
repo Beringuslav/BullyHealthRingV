@@ -8,8 +8,9 @@ The goal is to preserve the original mod's 3D ground health ring and its configu
 
 - Original source and configuration reviewed.
 - Source textures are stored in `assets/hpbg.png` and `assets/hpfg.png`.
-- Initial x64 CMake/CI setup and isolated health-meter colour policy tests are being established.
+- Initial x64 CMake/CI setup and isolated health-meter colour policy tests are in place.
 - The runtime ASI, world-space rendering, ped selection, live HUD palette integration, and in-game validation are **not implemented yet**.
+- Release-security groundwork is in place: a documented build policy and a PE/x64, Authenticode, and SHA-256 audit script.
 
 ## Requirements
 
@@ -29,6 +30,12 @@ Script Hook V and the ASI loader are dependencies and are not included in this r
 - Preserve the original targeting, distance, height, vehicle, and positioning settings.
 - Add an independent option for peds actively attacking the player.
 
+## Antivirus and release integrity
+
+The project will not use packers, binary obfuscation, anti-debug tricks, or process-injection techniques to conceal its behaviour. Any exceptional low-level technique needed by the mod must be justified and documented. Release binaries must be built from the published source, audited as Windows x64 PE files, and accompanied by SHA-256 hashes. Suspected false positives must be submitted to the detecting vendor for review; a clean CI build alone is not proof that antivirus engines consider a binary safe.
+
+See [SECURITY.md](SECURITY.md) for the release-security policy and audit procedure.
+
 ## Build status
 
-The first CI stage validates the x64 build configuration, health colour policy tests, and source PNG assets. It does not yet produce a playable ASI.
+The current CI validates the x64 build configuration, health colour policy tests, and source PNG assets. It does not yet produce a playable ASI. Consequently, no GTA V mod binary has been submitted to VirusTotal or verified as detection-free.
