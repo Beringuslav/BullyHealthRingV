@@ -72,6 +72,7 @@ namespace bhrv
         std::atomic<bool> m_reversedDepth{ false };
         std::size_t m_vertexCapacity{ 0 };
         D3D11_COMPARISON_FUNC m_depthFunction{ D3D11_COMPARISON_NEVER };
+        bool m_depthEnabled{ false };
         std::atomic<bool> m_resourcesReady{ false };
     };
 }
