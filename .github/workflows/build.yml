@@ -20,7 +20,8 @@ jobs:
         run: cmake --build build --config Debug --parallel
 
       - name: Test
-        run: ctest --test-dir build -C Debug --output-on-failure
+        timeout-minutes: 3
+        run: ctest --test-dir build -C Debug --output-on-failure --verbose --timeout 30 --parallel 1
 
       - name: Validate source textures
         shell: pwsh
