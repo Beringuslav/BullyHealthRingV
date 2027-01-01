@@ -47,4 +47,11 @@ if(BUILD_TESTING)
     target_include_directories(BullyHealthRingVRingGeometryTests PRIVATE include)
     target_compile_features(BullyHealthRingVRingGeometryTests PRIVATE cxx_std_17)
     add_test(NAME BullyHealthRingV.RingGeometry COMMAND BullyHealthRingVRingGeometryTests)
+
+    add_executable(BullyHealthRingVConfigTests
+        tests/config_tests.cpp
+    )
+    target_include_directories(BullyHealthRingVConfigTests PRIVATE include)
+    target_compile_features(BullyHealthRingVConfigTests PRIVATE cxx_std_17)
+    add_test(NAME BullyHealthRingV.Configuration COMMAND BullyHealthRingVConfigTests)
 endif()

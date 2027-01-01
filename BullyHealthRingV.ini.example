@@ -21,6 +21,8 @@ GroundLift=0.04
 
 ; Outer health ring / inner armour ring.
 ShowArmorRing=1
+; 1 = hide the inner armour ring once the NPC's armour reaches zero.
+; 0 = keep the empty inner ring visible as a background.
 HideArmorRingWhenEmpty=1
 ; Inner ring radius as a fraction of the outer ring radius.
 ArmorRingRadiusScale=0.62
