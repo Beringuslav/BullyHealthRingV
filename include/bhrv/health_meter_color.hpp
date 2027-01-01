@@ -18,8 +18,10 @@ namespace bhrv
     enum class HudColorId : int
     {
         RedDark = 8,
+        BlueDark = 11,
         GreenDark = 20,
         RadarHealth = 25,
+        RadarArmour = 26,
         RadarDamage = 27
     };
 
@@ -29,7 +31,7 @@ namespace bhrv
         Rgba8 empty{};
     };
 
-    // Mirrors GTa4StyleRadar's MINIMAP.as health warning transition:
+    // Mirrors GTa4StyleRadar's health warning transition:
     // 25% and below is the low-health state.
     inline bool IsLowHealth(double normalizedHealth) noexcept
     {
@@ -37,8 +39,7 @@ namespace bhrv
     }
 
     // The caller supplies colours resolved from GTA V's live HUD palette.
-    // This keeps the policy independent from the game's native-call layer
-    // and avoids hard-coded RGB values.
+    // No RGB values are hard-coded here.
     inline HealthMeterColors SelectHealthMeterColors(
         double normalizedHealth,
         const Rgba8& radarHealth,
@@ -52,12 +53,29 @@ namespace bhrv
         return { radarHealth, greenDark };
     }
 
-    inline double NormalizeHealth(double health, double maximumHealth) noexcept
+    inline HealthMeterColors SelectArmorMeterColors(
+        const Rgba8& radarArmor,
+        const Rgba8& blueDark) noexcept
     {
-        if (!std::isfinite(health) || !std::isfinite(maximumHealth) ||
-            health <= 0.0 || maximumHealth <= 0.0)
+        return { radarArmor, blueDark };
+    }
+
+    inline double NormalizeMeter(double value, double maximum) noexcept
+    {
+        if (!std::isfinite(value) || !std::isfinite(maximum) ||
+            value <= 0.0 || maximum <= 0.0)
             return 0.0;
 
-        return std::clamp(health / maximumHealth, 0.0, 1.0);
+        return std::clamp(value / maximum, 0.0, 1.0);
+    }
+
+    inline double NormalizeHealth(double health, double maximumHealth) noexcept
+    {
+        return NormalizeMeter(health, maximumHealth);
+    }
+
+    inline double NormalizeArmor(double armor, double maximumArmor) noexcept
+    {
+        return NormalizeMeter(armor, maximumArmor);
     }
 }

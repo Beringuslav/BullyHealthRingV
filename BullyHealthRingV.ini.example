@@ -19,5 +19,11 @@ MaxHeightDiff=6.0
 FootOffset=0.95
 GroundLift=0.04
 
+; Outer health ring / inner armour ring.
+ShowArmorRing=1
+HideArmorRingWhenEmpty=1
+; Inner ring radius as a fraction of the outer ring radius.
+ArmorRingRadiusScale=0.62
+
 ; Refresh live GTA V HUD palette colours at this interval (milliseconds).
 HudColorRefreshMs=250

@@ -7,9 +7,10 @@ The goal is to preserve the original mod's 3D ground health ring and its configu
 ## Current development status
 
 - Original source and configuration reviewed.
-- Source textures are stored in `assets/hpbg.png` and `assets/hpfg.png`.
-- Initial x64 CMake/CI setup, health-meter colour policy tests, and independent ped-selection policy tests are in place.
-- The runtime ASI, INI loading, world-space rendering, GTA V ped discovery, live HUD palette integration, and in-game validation are **not implemented yet**.
+- Original paired textures are stored unchanged in `assets/hpbg.png` and `assets/hpfg.png`.
+- Initial x64 CMake/CI setup, health/armour colour policy tests, ped-selection tests, and dual-ring visual-policy tests are in place.
+- The ring layout is defined as outer health and inner armour. Peds without armour show only the outer health ring by default.
+- The runtime ASI, INI loading, world-space rendering, GTA V ped discovery, live HUD palette integration, texture loading/blending, and in-game validation are **not implemented yet**.
 - Release-security groundwork is in place: a documented build policy and a PE/x64, Authenticode, and SHA-256 audit script.
 
 ## Requirements
@@ -23,9 +24,11 @@ Script Hook V and the ASI loader are dependencies and are not included in this r
 ## Planned behaviour
 
 - Keep the original 3D ring on the ground under peds.
-- Use the supplied `hpbg.png` and `hpfg.png` textures.
-- Scale the fill to the ped's current health.
-- Match GTa4StyleRadar's health meter warning rule: switch to the low-health palette at 25% health or below.
+- Reuse only the original paired `hpfg.png` and `hpbg.png` textures for both meters, preserving their RGBA data and distressed pattern.
+- Scale the foreground fill to each ped meter's current value while retaining the paired background layer.
+- Outer ring = health; inner ring = armour.
+- Show no inner ring when the ped has no remaining armour by default.
+- Match GTa4StyleRadar's health warning rule: switch to the low-health palette at 25% health or below.
 - Resolve colours from GTA V's HUD palette rather than fixed RGB values.
 - Provide three independent NPC selection switches in the INI:
   - `ShowTargetedPed`: the NPC currently targeted by the player.
@@ -44,4 +47,4 @@ See [SECURITY.md](SECURITY.md) for the release-security policy and audit procedu
 
 ## Build status
 
-The current CI validates the x64 build configuration, health colour and ped-selection policy tests, and source PNG assets. It does not yet produce a playable ASI. Consequently, no GTA V mod binary has been submitted to VirusTotal or verified as detection-free.
+The current CI validates the x64 build configuration, health/armour colour and ring-policy tests, ped-selection policy tests, and source PNG assets. It does not yet produce a playable ASI. Consequently, no GTA V mod binary has been submitted to VirusTotal or verified as detection-free.
