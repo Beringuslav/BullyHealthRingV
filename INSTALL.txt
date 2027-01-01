@@ -1,0 +1,26 @@
+BullyHealthRingV — initial in-game test build
+
+REQUIREMENTS
+- Grand Theft Auto V Legacy
+- Script Hook V
+- An ASI loader (for example, the Script Hook V ASI loader)
+
+INSTALLATION
+1. Close GTA V.
+2. Extract all files from this archive into the GTA V Legacy game root — the folder containing GTA5.exe.
+3. Keep the radardisc folder directly in the game root. It must contain hpbg.png and hpfg.png.
+4. Do not rename the ASI, INI, PNG files, or radardisc folder.
+5. Start GTA V Legacy Story Mode.
+
+The package does not include ScriptHookV.dll or dinput8.dll. They must already be installed separately.
+
+CONFIGURATION AND LOG
+- Edit BullyHealthRingV.ini in the game root.
+- The runtime creates BullyHealthRingV.log in the game root.
+- ShowNearbyPeds=1 is enabled by default.
+- ShowTargetedPed=0 and ShowAttackingPeds=0 are disabled by default.
+- EnableWaveEffect=1 enables the animated fill edge; set it to 0 for a static fill.
+- The inner armour ring always disappears when armour reaches zero. This behaviour cannot be disabled.
+
+INITIAL TEST NOTES
+This is an experimental first runtime build. Camera projection, depth-buffer occlusion, texture appearance, and performance have not yet been confirmed in-game. If the rings do not appear, close the game and provide BullyHealthRingV.log together with a description of what happened.

@@ -22,7 +22,7 @@ namespace bhrv
         constexpr char VertexShaderSource[] = R"(
             struct VSInput
             {
-                float3 position : POSITION;
+                float4 position : POSITION;
                 float2 uv : TEXCOORD0;
                 float4 color : COLOR0;
             };
@@ -37,7 +37,7 @@ namespace bhrv
             VSOutput VSMain(VSInput input)
             {
                 VSOutput output;
-                output.position = float4(input.position, 1.0f);
+                output.position = input.position;
                 output.uv = input.uv;
                 output.color = input.color;
                 return output;
@@ -272,11 +272,11 @@ namespace bhrv
             return false;
 
         const D3D11_INPUT_ELEMENT_DESC elements[] = {
-            { "POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 0,
+            { "POSITION", 0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, 0,
                 D3D11_INPUT_PER_VERTEX_DATA, 0 },
-            { "TEXCOORD", 0, DXGI_FORMAT_R32G32_FLOAT, 0, 12,
+            { "TEXCOORD", 0, DXGI_FORMAT_R32G32_FLOAT, 0, 16,
                 D3D11_INPUT_PER_VERTEX_DATA, 0 },
-            { "COLOR", 0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, 20,
+            { "COLOR", 0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, 24,
                 D3D11_INPUT_PER_VERTEX_DATA, 0 }
         };
         hr = m_device->CreateInputLayout(elements, ARRAYSIZE(elements),

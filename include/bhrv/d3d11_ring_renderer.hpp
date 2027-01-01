@@ -17,7 +17,7 @@ namespace bhrv
 {
     struct D3D11RingVertex
     {
-        float x{}, y{}, depth{};
+        float x{}, y{}, depth{}, w{ 1.0f };
         float u{}, v{};
         float r{}, g{}, b{}, a{};
     };

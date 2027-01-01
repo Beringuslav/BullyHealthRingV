@@ -280,9 +280,10 @@ ArmorRingRadiusScale=0.62
             return false;
 
         output = {
-            static_cast<float>(projected.x),
-            static_cast<float>(projected.y),
-            static_cast<float>(projected.depth),
+            static_cast<float>(projected.x * projected.viewDepth),
+            static_cast<float>(projected.y * projected.viewDepth),
+            static_cast<float>(projected.depth * projected.viewDepth),
+            static_cast<float>(projected.viewDepth),
             static_cast<float>(source.u),
             static_cast<float>(source.v),
             source.color.r / 255.0f,
