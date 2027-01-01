@@ -14,6 +14,7 @@ int main()
     assert(defaults.rings.showArmorRing);
     assert(defaults.rings.hideArmorRingWhenEmpty);
     assert(defaults.ringRadius == 0.7);
+    assert(defaults.enableWaveEffect);
     assert(defaults.rings.outerHealthRadius == 0.7);
     assert(defaults.hudColorRefreshMs == 250);
 
@@ -26,6 +27,7 @@ showtargetedped = 1
 ShowNearbyPeds=0
 ShowAttackingPeds=yes
 TintByHealth=off
+EnableWaveEffect=0
 SkipPedsInVehicles=0
 RingRadius=1.25
 MaxDistance=42
@@ -43,6 +45,7 @@ HudColorRefreshMs=500
     assert(!parsed.pedSelection.showNearbyPeds);
     assert(parsed.pedSelection.showAttackingPeds);
     assert(!parsed.tintByHealth);
+    assert(!parsed.enableWaveEffect);
     assert(!parsed.skipPedsInVehicles);
     assert(parsed.ringRadius == 1.25);
     assert(parsed.rings.outerHealthRadius == 1.25);

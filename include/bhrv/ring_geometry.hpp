@@ -31,8 +31,25 @@ namespace bhrv
 
     struct RingMesh
     {
+        // Static meshes use a center-based triangle fan. Animated wave meshes
+        // use an explicit triangle list because the fill edge varies by radius.
         std::vector<RingVertex> triangleFan;
+        std::vector<RingVertex> triangleList;
     };
+
+    inline RingVertex MakeRingVertex(
+        const Vec3& center, double radius, double angle,
+        double cameraAngle, const Rgba8& tint)
+    {
+        const double t = (RingPi * 0.5) + angle - cameraAngle;
+        return {
+            { center.x + radius * std::cos(angle),
+              center.y + radius * std::sin(angle), center.z },
+            0.5 + 0.5 * std::cos(t),
+            0.5 - 0.5 * std::sin(t),
+            tint
+        };
+    }
 
     // Camera-oriented world-space fan, matching the original 48-segment
     // ring. UVs continue to sample the circular texture as the arc changes.
@@ -77,6 +94,91 @@ namespace bhrv
         return mesh;
     }
 
+    // Adapt the GTa4StyleRadar two-sine travelling wave to a full circular
+    // meter: the angular end of the fill moves across the radius. The source
+    // frequencies, speeds, secondary amplitude, 48-step profile and amplitude
+    // limits are retained; only the source's planar edge coordinate is mapped
+    // to the ring's radial coordinate. Full/empty meters remain static.
+    inline RingMesh BuildWaveRingFan(
+        const Vec3& center,
+        double radius,
+        double cameraAngle,
+        double fraction,
+        const Rgba8& tint,
+        double elapsedSeconds,
+        double phaseOffset = 0.0)
+    {
+        RingMesh mesh{};
+        if (!std::isfinite(radius) || radius <= 0.0 ||
+            !std::isfinite(cameraAngle) || !std::isfinite(fraction) ||
+            !std::isfinite(elapsedSeconds) || !std::isfinite(phaseOffset) ||
+            fraction <= 0.0)
+            return mesh;
+
+        fraction = std::clamp(fraction, 0.0, 1.0);
+        if (fraction >= 1.0)
+            return BuildRingFan(center, radius, cameraAngle, 1.0, tint);
+
+        constexpr double twoPi = 2.0 * RingPi;
+        constexpr double primaryFrequency = 2.2;
+        constexpr double secondaryFrequency = 3.7;
+        constexpr double primarySpeed = 2.4;
+        constexpr double secondarySpeed = 1.65;
+        constexpr double secondaryAmplitude = 0.28;
+
+        const double amplitude = std::min(
+            radius * 2.0 * 0.012,
+            radius * 2.0 * fraction * 0.18);
+        const double baseSweep = fraction * twoPi;
+
+        const auto endAngleAt = [&](double radialFraction) noexcept
+        {
+            const double primaryPhase =
+                radialFraction * twoPi * primaryFrequency -
+                elapsedSeconds * primarySpeed + phaseOffset;
+            const double secondaryPhase =
+                radialFraction * twoPi * secondaryFrequency +
+                elapsedSeconds * secondarySpeed + phaseOffset * 0.7;
+            const double wave =
+                std::sin(primaryPhase) +
+                std::sin(secondaryPhase) * secondaryAmplitude;
+            return cameraAngle - baseSweep + (wave * amplitude / radius);
+        };
+
+        mesh.triangleList.reserve(RingSegments * 6);
+        for (std::size_t index = 0; index < RingSegments; ++index)
+        {
+            const double r0 = radius * static_cast<double>(index) /
+                static_cast<double>(RingSegments);
+            const double r1 = radius * static_cast<double>(index + 1) /
+                static_cast<double>(RingSegments);
+            const double middle = (static_cast<double>(index) + 0.5) /
+                static_cast<double>(RingSegments);
+            const double end0 = endAngleAt(static_cast<double>(index) /
+                static_cast<double>(RingSegments));
+            const double end1 = endAngleAt(static_cast<double>(index + 1) /
+                static_cast<double>(RingSegments));
+
+            const RingVertex innerStart =
+                MakeRingVertex(center, r0, cameraAngle, cameraAngle, tint);
+            const RingVertex innerEnd =
+                MakeRingVertex(center, r0, end0, cameraAngle, tint);
+            const RingVertex outerEnd =
+                MakeRingVertex(center, r1, end1, cameraAngle, tint);
+            const RingVertex outerStart =
+                MakeRingVertex(center, r1, cameraAngle, cameraAngle, tint);
+
+            (void)middle;
+            mesh.triangleList.push_back(innerStart);
+            mesh.triangleList.push_back(innerEnd);
+            mesh.triangleList.push_back(outerEnd);
+            mesh.triangleList.push_back(innerStart);
+            mesh.triangleList.push_back(outerEnd);
+            mesh.triangleList.push_back(outerStart);
+        }
+        return mesh;
+    }
+
     struct PedRingMeshes
     {
         RingMesh healthBackground;
@@ -90,24 +192,32 @@ namespace bhrv
     inline PedRingMeshes BuildPedRingMeshes(
         const Vec3& center,
         double cameraAngle,
-        const PedRingVisuals& visuals)
+        const PedRingVisuals& visuals,
+        bool enableWaveEffect = true,
+        double elapsedSeconds = 0.0)
     {
         PedRingMeshes result{};
         result.healthBackground = BuildRingFan(
             center, visuals.outerHealth.radius, cameraAngle,
             visuals.outerHealth.backgroundSweep, OpaqueWhiteTint);
-        result.healthForeground = BuildRingFan(
-            center, visuals.outerHealth.radius, cameraAngle,
-            visuals.outerHealth.foregroundSweep, visuals.outerHealth.colors.fill);
+        result.healthForeground = enableWaveEffect
+            ? BuildWaveRingFan(center, visuals.outerHealth.radius, cameraAngle,
+                visuals.outerHealth.foregroundSweep, visuals.outerHealth.colors.fill,
+                elapsedSeconds, 0.0)
+            : BuildRingFan(center, visuals.outerHealth.radius, cameraAngle,
+                visuals.outerHealth.foregroundSweep, visuals.outerHealth.colors.fill);
 
         if (visuals.innerArmor.visible)
         {
             result.armorBackground = BuildRingFan(
                 center, visuals.innerArmor.radius, cameraAngle,
                 visuals.innerArmor.backgroundSweep, OpaqueWhiteTint);
-            result.armorForeground = BuildRingFan(
-                center, visuals.innerArmor.radius, cameraAngle,
-                visuals.innerArmor.foregroundSweep, visuals.innerArmor.colors.fill);
+            result.armorForeground = enableWaveEffect
+                ? BuildWaveRingFan(center, visuals.innerArmor.radius, cameraAngle,
+                    visuals.innerArmor.foregroundSweep, visuals.innerArmor.colors.fill,
+                    elapsedSeconds, 1.4)
+                : BuildRingFan(center, visuals.innerArmor.radius, cameraAngle,
+                    visuals.innerArmor.foregroundSweep, visuals.innerArmor.colors.fill);
         }
         return result;
     }

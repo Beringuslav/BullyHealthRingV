@@ -1,0 +1,31 @@
+# GTa4StyleRadar wave-effect port
+
+## INI contract
+
+The setting is carried over unchanged:
+
+```ini
+[Radar]
+EnableWaveEffect=1
+```
+
+BullyHealthRingV uses its own `[BullyHealthRingV]` section. `EnableWaveEffect=1` enables the animated fill-edge wave and is the default; `0` keeps the fill edge static. This setting does not affect the original PNG textures, their alpha channels, or the background ring.
+
+## Source behaviour preserved
+
+The port retains the GTa4StyleRadar two-sine travelling wave parameters:
+
+- Primary frequency: 2.2 cycles across the local coordinate.
+- Secondary frequency: 3.7 cycles.
+- Primary angular speed: 2.4 radians/second.
+- Secondary angular speed: 1.65 radians/second.
+- Secondary wave contribution: 0.28.
+- Maximum displacement: the smaller of 1.2% of the full meter diameter and 18% of the currently filled extent.
+- 48 subdivisions per meter.
+- Empty meters produce no foreground geometry; full meters remain fully filled without an animated edge.
+
+GTa4StyleRadar's source edge varies across a planar 120-degree sector. BullyHealthRingV instead varies the angular end of a full circular sweep across the ring's radial coordinate. This preserves the same travelling two-sine profile while matching the 360-degree ground-ring geometry. The health and armour rings use separate phase offsets so they do not move in lockstep.
+
+## Rendering representation
+
+A static fill remains a center-based triangle fan. A waved fill is emitted as a 48-step triangle list because its terminal angle changes with radius. UV coordinates continue to map to the original circular texture, and each generated vertex retains the requested tint. The renderer must submit the correct topology; the geometry helper alone does not mean the runtime renderer is implemented.

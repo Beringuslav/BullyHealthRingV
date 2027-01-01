@@ -10,8 +10,9 @@ The goal is to preserve the original mod's 3D ground health ring and its configu
 - Original paired textures are stored unchanged in `assets/hpbg.png` and `assets/hpfg.png`.
 - Initial x64 CMake/CI setup, health/armour colour policy tests, ped-selection tests, dual-ring visual-policy tests, texture-modulation tests, INI parsing tests, world-space ring geometry tests, and textured-triangle submission tests are in place.
 - The ring layout is outer health and inner armour. Peds without remaining armour show only the outer health ring by default.
+- The animated two-sine fill-edge wave from GTa4StyleRadar is being adapted to the full circular NPC meters. It is controlled by `EnableWaveEffect=1` (default); `0` selects a static fill.
 - The geometry helper recreates the original camera-oriented 48-segment ground fan, then expands it into individual textured triangles while preserving world positions, UVs, vertex colours, and winding.
-- The original texture sequence is modelled: full `hpbg.png` base first, then the value-dependent `hpfg.png` foreground sweep. Vertex-colour modulation tints white foreground pixels while preserving black distress marks; alpha blending preserves source transparency.
+- The original texture sequence is modelled: full `hpbg.png` base first, then the value-dependent `hpfg.png` foreground sweep. The optional wave changes only the foreground fill edge, never the source textures or alpha. Vertex-colour modulation tints white foreground pixels while preserving black distress marks; alpha blending preserves source transparency.
 - The runtime ASI, INI file I/O, native ped discovery, live HUD palette integration, custom PNG texture binding for world-space textured polygons, actual native draw submission, and in-game validation are **not implemented yet**.
 - Release-security groundwork is in place: a documented build policy and a PE/x64, Authenticode, and SHA-256 audit script.
 

@@ -12,6 +12,10 @@ ShowAttackingPeds=0
 
 ; Preserve original BullyHealthRing controls.
 TintByHealth=1
+
+; Animated two-sine wave on the health/armour fill edge.
+; 1 = enabled (default), 0 = static fill.
+EnableWaveEffect=1
 SkipPedsInVehicles=1
 RingRadius=0.7
 MaxDistance=25.0

@@ -21,6 +21,20 @@ namespace bhrv
     inline std::vector<TexturedTriangle> ExpandTriangleFan(const RingMesh& mesh)
     {
         std::vector<TexturedTriangle> triangles;
+        if (!mesh.triangleList.empty())
+        {
+            if (mesh.triangleList.size() % 3 != 0)
+                return triangles;
+            triangles.reserve(mesh.triangleList.size() / 3);
+            for (std::size_t i = 0; i < mesh.triangleList.size(); i += 3)
+                triangles.push_back({
+                    mesh.triangleList[i],
+                    mesh.triangleList[i + 1],
+                    mesh.triangleList[i + 2]
+                });
+            return triangles;
+        }
+
         if (mesh.triangleFan.size() < 3)
             return triangles;
 
@@ -28,13 +42,7 @@ namespace bhrv
         const RingVertex& center = mesh.triangleFan.front();
 
         for (std::size_t i = 1; i + 1 < mesh.triangleFan.size(); ++i)
-        {
-            triangles.push_back({
-                center,
-                mesh.triangleFan[i],
-                mesh.triangleFan[i + 1]
-            });
-        }
+            triangles.push_back({ center, mesh.triangleFan[i], mesh.triangleFan[i + 1] });
         return triangles;
     }
 

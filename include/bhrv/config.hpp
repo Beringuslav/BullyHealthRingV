@@ -18,6 +18,7 @@ namespace bhrv
         PedRingSettings rings{};
 
         bool tintByHealth{ true };
+        bool enableWaveEffect{ true };
         bool skipPedsInVehicles{ true };
         double ringRadius{ 0.7 };
         double maxDistance{ 25.0 };
@@ -132,6 +133,9 @@ namespace bhrv
                                 config_detail::ParseBool(value, config.pedSelection.showAttackingPeds);
                         else if (key == "tintbyhealth")
                             config.tintByHealth = config_detail::ParseBool(value, config.tintByHealth);
+                        else if (key == "enablewaveeffect")
+                            config.enableWaveEffect =
+                                config_detail::ParseBool(value, config.enableWaveEffect);
                         else if (key == "skippedsinvehicles")
                             config.skipPedsInVehicles =
                                 config_detail::ParseBool(value, config.skipPedsInVehicles);

@@ -57,6 +57,36 @@ int main()
     assert(meshes.healthForeground.triangleFan.front().color.r == tint.r);
     assert(meshes.armorForeground.triangleFan.front().color.r == 1);
 
+    // The ported GTa4StyleRadar wave is a radial 48-step triangle list.
+    const auto staticHalf = BuildRingFan(center, 0.7, 0.25, 0.5, tint);
+    const auto waveHalf = BuildWaveRingFan(center, 0.7, 0.25, 0.5, tint, 1.0, 0.0);
+    assert(staticHalf.triangleFan.size() == RingSegments / 2 + 2);
+    assert(waveHalf.triangleFan.empty());
+    assert(waveHalf.triangleList.size() == RingSegments * 6);
+
+    const auto laterWave = BuildWaveRingFan(center, 0.7, 0.25, 0.5, tint, 2.0, 0.0);
+    bool timeChangesWave = laterWave.triangleList.size() == waveHalf.triangleList.size();
+    for (std::size_t i = 0; timeChangesWave && i < waveHalf.triangleList.size(); ++i)
+        timeChangesWave =
+            std::abs(laterWave.triangleList[i].position.x -
+                     waveHalf.triangleList[i].position.x) < 1e-12 &&
+            std::abs(laterWave.triangleList[i].position.y -
+                     waveHalf.triangleList[i].position.y) < 1e-12;
+    assert(!timeChangesWave);
+
+    const auto fullWave = BuildWaveRingFan(center, 0.7, 0.25, 1.0, tint, 1.0, 0.0);
+    assert(fullWave.triangleList.empty());
+    assert(fullWave.triangleFan.size() == RingSegments + 2);
+    assert(BuildWaveRingFan(center, 0.7, 0.25, 0.0, tint, 1.0).triangleList.empty());
+
+    const auto staticMeshes = BuildPedRingMeshes(center, 0.25, visuals, false, 1.0);
+    assert(staticMeshes.healthForeground.triangleList.empty());
+    assert(!staticMeshes.healthForeground.triangleFan.empty());
+    const auto animatedMeshes = BuildPedRingMeshes(center, 0.25, visuals, true, 1.0);
+    assert(animatedMeshes.healthForeground.triangleFan.empty());
+    assert(animatedMeshes.healthForeground.triangleList.size() == RingSegments * 6);
+    assert(animatedMeshes.armorForeground.triangleList.size() == RingSegments * 6);
+
     visuals.innerArmor.visible = false;
     const auto healthOnly = BuildPedRingMeshes(center, 0.25, visuals);
     assert(healthOnly.armorBackground.triangleFan.empty());
