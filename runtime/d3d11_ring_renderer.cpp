@@ -118,6 +118,14 @@ namespace bhrv
             explicit PipelineStateGuard(ID3D11DeviceContext* context)
                 : m_context(context)
             {
+                ID3D11RenderTargetView* renderTargets[D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT]{};
+                context->OMGetRenderTargets(D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT,
+                    renderTargets, m_depthView.GetAddressOf());
+                for (UINT i = 0; i < D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT; ++i)
+                    m_renderTargets[i].Attach(renderTargets[i]);
+                context->RSGetViewports(&m_viewportCount, m_viewports);
+                context->RSGetScissorRects(&m_scissorCount, m_scissors);
+
                 context->IAGetInputLayout(m_layout.GetAddressOf());
                 context->IAGetPrimitiveTopology(&m_topology);
                 context->IAGetVertexBuffers(0, 1, m_vertexBuffer.GetAddressOf(),
@@ -138,6 +146,14 @@ namespace bhrv
             {
                 if (!m_context)
                     return;
+
+                ID3D11RenderTargetView* renderTargets[D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT]{};
+                for (UINT i = 0; i < D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT; ++i)
+                    renderTargets[i] = m_renderTargets[i].Get();
+                m_context->OMSetRenderTargets(D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT,
+                    renderTargets, m_depthView.Get());
+                m_context->RSSetViewports(m_viewportCount, m_viewports);
+                m_context->RSSetScissorRects(m_scissorCount, m_scissors);
 
                 m_context->IASetInputLayout(m_layout.Get());
                 m_context->IASetPrimitiveTopology(m_topology);
@@ -162,6 +178,12 @@ namespace bhrv
 
         private:
             ID3D11DeviceContext* m_context{};
+            ComPtr<ID3D11RenderTargetView> m_renderTargets[D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT];
+            ComPtr<ID3D11DepthStencilView> m_depthView;
+            D3D11_VIEWPORT m_viewports[D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE]{};
+            RECT m_scissors[D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE]{};
+            UINT m_viewportCount{ D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE };
+            UINT m_scissorCount{ D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE };
             ComPtr<ID3D11InputLayout> m_layout;
             ComPtr<ID3D11Buffer> m_vertexBuffer;
             ComPtr<ID3D11VertexShader> m_vs;
@@ -486,6 +508,51 @@ namespace bhrv
             DebugMessage("BullyHealthRingV renderer: no D3D11 depth buffer was bound at Present; depth testing explicitly disabled for fallback drawing.\\r\\n");
         }
 
+        D3D11_TEXTURE2D_DESC targetDesc{};
+        ComPtr<ID3D11Resource> targetResource;
+        renderTarget->GetResource(&targetResource);
+        ComPtr<ID3D11Texture2D> targetTexture;
+        if (!targetResource || FAILED(targetResource.As(&targetTexture)))
+        {
+            DebugMessage("BullyHealthRingV renderer: bound render target is not a D3D11 texture; skipping frame.\\r\\n");
+            return;
+        }
+        targetTexture->GetDesc(&targetDesc);
+        const bool supportedFormat =
+            targetDesc.Format == DXGI_FORMAT_R8G8B8A8_UNORM ||
+            targetDesc.Format == DXGI_FORMAT_B8G8R8A8_UNORM ||
+            targetDesc.Format == DXGI_FORMAT_R8G8B8A8_UNORM_SRGB ||
+            targetDesc.Format == DXGI_FORMAT_B8G8R8A8_UNORM_SRGB;
+        if (targetDesc.Width == 0 || targetDesc.Height == 0 ||
+            targetDesc.SampleDesc.Count == 0 || !supportedFormat)
+        {
+            DebugMessage("BullyHealthRingV renderer: unsupported or empty render-target description; skipping frame.\\r\\n");
+            return;
+        }
+
+        UINT viewportCount = 0;
+        m_context->RSGetViewports(&viewportCount, nullptr);
+        if (viewportCount != 1)
+        {
+            DebugMessage("BullyHealthRingV renderer: expected exactly one active D3D11 viewport; skipping frame.\\r\\n");
+            return;
+        }
+        D3D11_VIEWPORT viewport{};
+        UINT requestedViewportCount = 1;
+        m_context->RSGetViewports(&requestedViewportCount, &viewport);
+        const float viewportRight = viewport.TopLeftX + viewport.Width;
+        const float viewportBottom = viewport.TopLeftY + viewport.Height;
+        if (!std::isfinite(viewport.TopLeftX) || !std::isfinite(viewport.TopLeftY) ||
+            !std::isfinite(viewport.Width) || !std::isfinite(viewport.Height) ||
+            viewport.TopLeftX < 0.0f || viewport.TopLeftY < 0.0f ||
+            viewport.Width <= 0.0f || viewport.Height <= 0.0f ||
+            viewportRight > static_cast<float>(targetDesc.Width) + 0.5f ||
+            viewportBottom > static_cast<float>(targetDesc.Height) + 0.5f)
+        {
+            DebugMessage("BullyHealthRingV renderer: active viewport is invalid or outside the render target; skipping frame.\\r\\n");
+            return;
+        }
+
         ComPtr<ID3D11DepthStencilState> previousDepth;
         UINT stencilRef = 0;
         m_context->OMGetDepthStencilState(&previousDepth, &stencilRef);
@@ -541,15 +608,11 @@ namespace bhrv
         ID3D11SamplerState* sampler = m_sampler.Get();
         m_context->PSSetSamplers(0, 1, &sampler);
 
-        UINT viewportCount = 1;
-        D3D11_VIEWPORT viewport{};
-        m_context->RSGetViewports(&viewportCount, &viewport);
-        D3D11_TEXTURE2D_DESC targetDesc{};
-        ComPtr<ID3D11Resource> targetResource;
-        renderTarget->GetResource(&targetResource);
-        ComPtr<ID3D11Texture2D> targetTexture;
-        if (targetResource && SUCCEEDED(targetResource.As(&targetTexture)))
-            targetTexture->GetDesc(&targetDesc);
+        // Bind the exact target and viewport selected for this Present pass.
+        // The guard restores every output target and rasterizer rectangle after drawing.
+        ID3D11RenderTargetView* activeTarget = renderTarget.Get();
+        m_context->OMSetRenderTargets(1, &activeTarget, depthView.Get());
+        m_context->RSSetViewports(1, &viewport);
 
         static std::uint64_t diagnosticDrawFrames = 0;
         ++diagnosticDrawFrames;
