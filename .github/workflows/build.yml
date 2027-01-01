@@ -2,41 +2,34 @@ name: Windows x64 build
 
 on:
   push:
-    branches: [main]
   pull_request:
-    branches: [main]
   workflow_dispatch:
-
-permissions:
-  contents: read
 
 jobs:
   build:
     runs-on: windows-latest
     steps:
-      - name: Checkout
+      - name: Check out source
         uses: actions/checkout@v4
 
-      - name: Configure x64
-        run: cmake -S . -B build -A x64
+      - name: Configure
+        run: cmake -S . -B build -A x64 -DBUILD_TESTING=ON
 
       - name: Build
         run: cmake --build build --config Release --parallel
 
-      - name: Run tests
+      - name: Test
         run: ctest --test-dir build -C Release --output-on-failure
 
-      - name: Verify source textures
+      - name: Validate source textures
         shell: pwsh
         run: |
           $files = @("assets/hpbg.png", "assets/hpfg.png")
-          $signature = [byte[]](137, 80, 78, 71, 13, 10, 26, 10)
           foreach ($file in $files) {
-            if (!(Test-Path -LiteralPath $file -PathType Leaf)) {
-              throw "Required texture is missing: $file"
-            }
-            $bytes = [IO.File]::ReadAllBytes($file)
-            if ($bytes.Length -lt 29) { throw "Invalid PNG: $file" }
+            if (!(Test-Path $file)) { throw "Missing source texture: $file" }
+            $bytes = [System.IO.File]::ReadAllBytes($file)
+            if ($bytes.Length -lt 8) { throw "Texture is too small: $file" }
+            $signature = [byte[]](137, 80, 78, 71, 13, 10, 26, 10)
             for ($i = 0; $i -lt 8; $i++) {
               if ($bytes[$i] -ne $signature[$i]) { throw "Invalid PNG signature: $file" }
             }

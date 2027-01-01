@@ -1,12 +1,16 @@
 [BullyHealthRingV]
-; 1 = show a ring only on the ped currently targeted while aiming.
-; 0 = show rings on all eligible nearby peds.
-OnlyTargeted=0
+; NPC selection modes. These options are independent and can be combined.
+; Show a ring under the NPC currently targeted by the player.
+ShowTargetedPed=0
 
-; Show rings under peds actively attacking the player, independently of OnlyTargeted.
+; Show rings under eligible NPCs in the player's nearby area.
+ShowNearbyPeds=1
+
+; Show rings under NPCs actively attacking the player.
+; This is independent of targeting and nearby selection.
 ShowAttackingPeds=0
 
-; Preserve original BullyHealthRing defaults and controls.
+; Preserve original BullyHealthRing controls.
 TintByHealth=1
 SkipPedsInVehicles=1
 RingRadius=0.7
