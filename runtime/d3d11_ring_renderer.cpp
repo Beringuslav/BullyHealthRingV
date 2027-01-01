@@ -87,6 +87,23 @@ namespace bhrv
             CloseHandle(file);
         }
 
+        void DebugStatsMessage(const char* message) noexcept
+        {
+            std::lock_guard<std::mutex> lock(g_logMutex);
+            OutputDebugStringA(message);
+            if (g_logPath.empty())
+                return;
+            HANDLE file = CreateFileW(g_logPath.c_str(), FILE_APPEND_DATA,
+                FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_ALWAYS,
+                FILE_ATTRIBUTE_NORMAL, nullptr);
+            if (file == INVALID_HANDLE_VALUE)
+                return;
+            DWORD written = 0;
+            const DWORD length = static_cast<DWORD>(std::strlen(message));
+            WriteFile(file, message, length, &written, nullptr);
+            CloseHandle(file);
+        }
+
         void DebugHresult(const char* operation, HRESULT hr) noexcept
         {
             char line[256]{};
@@ -574,7 +591,7 @@ namespace bhrv
             else
                 sprintf_s(line, "BullyHealthRingV renderer stats: commands=0 vertices=0 viewport=%.0fx%.0f target=%ux%u\\r\\n",
                     viewport.Width, viewport.Height, targetDesc.Width, targetDesc.Height);
-            DebugMessage(line);
+            DebugStatsMessage(line);
         }
 
         for (const auto& command : m_currentFrame)
