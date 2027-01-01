@@ -56,6 +56,7 @@ int main()
     assert(healthOnly.armorBackground.empty());
     assert(healthOnly.armorForeground.empty());
 
+    visuals.innerArmor.visible = true;
     const auto waved = BuildPedRingTriangles(center, 0.0, visuals, true, 1.0);
     assert(waved.healthForeground.size() == RingSegments * 2);
     assert(waved.armorForeground.size() == RingSegments * 2);

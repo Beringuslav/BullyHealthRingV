@@ -13,7 +13,7 @@ The goal is to preserve the original mod's 3D ground health ring and its configu
 - The animated two-sine fill-edge wave from GTa4StyleRadar is implemented in the pure ring-geometry layer and adapted to the full circular NPC meters. It is controlled by `EnableWaveEffect=1` (default); `0` selects a static fill. Runtime animation/render integration remains pending.
 - The geometry helper recreates the original camera-oriented 48-segment ground fan, then expands it into individual textured triangles while preserving world positions, UVs, vertex colours, and winding.
 - The original texture sequence is modelled: full `hpbg.png` base first, then the value-dependent `hpfg.png` foreground sweep. The optional wave changes only the foreground fill edge, never the source textures or alpha. Vertex-colour modulation tints white foreground pixels while preserving black distress marks; alpha blending preserves source transparency.
-- The runtime ASI, INI file I/O, native ped discovery, live HUD palette integration, custom PNG texture binding for world-space textured polygons, actual native draw submission, and in-game validation are **not implemented yet**.
+- The runtime ASI, INI file I/O, native ped discovery, custom PNG texture binding for world-space textured polygons, actual native draw submission, and in-game validation are **not implemented yet**.
 - Release-security groundwork is in place: a documented build policy and a PE/x64, Authenticode, and SHA-256 audit script.
 
 ## Requirements
@@ -30,9 +30,9 @@ Script Hook V and the ASI loader are dependencies and are not included in this r
 - Reuse only the original paired `hpfg.png` and `hpbg.png` textures for both meters, preserving their RGBA data and distressed pattern.
 - For each meter, draw the complete semi-transparent `hpbg.png` base first, then draw the value-dependent `hpfg.png` arc over it. Tint the foreground through vertex colours: white pixels receive the HUD tint and black marks remain black. Preserve source alpha through alpha blending.
 - Outer ring = health; inner ring = armour.
-- `HideArmorRingWhenEmpty=1` hides the inner ring when armour reaches zero; setting it to `0` keeps the empty background ring visible. The option is available in the example INI.
-- Match GTa4StyleRadar's health warning rule: switch to the low-health palette at 25% health or below.
-- Resolve colours from GTA V's HUD palette rather than fixed RGB values.
+- The inner armour ring is always hidden when armour reaches zero; this is mandatory and is not an INI option.
+- Tint the health fill with a smooth, evenly spaced four-stop palette: 100% `#62AF02`, 66.7% `#CC6305`, 33.3% `#A61C2E`, and 0% `#000000`.
+- Keep the armour fill a fixed neutral grey (`#787A7B`), independent of health.
 - Provide three independent NPC selection switches in the INI:
   - `ShowTargetedPed`: the NPC currently targeted by the player.
   - `ShowNearbyPeds`: eligible NPCs in the player's nearby area.

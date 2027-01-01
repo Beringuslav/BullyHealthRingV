@@ -25,7 +25,6 @@ namespace bhrv
         double maxHeightDiff{ 6.0 };
         double footOffset{ 0.95 };
         double groundLift{ 0.04 };
-        unsigned int hudColorRefreshMs{ 250 };
     };
 
     namespace config_detail
@@ -152,15 +151,9 @@ namespace bhrv
                         else if (key == "showarmorring")
                             config.rings.showArmorRing =
                                 config_detail::ParseBool(value, config.rings.showArmorRing);
-                        else if (key == "hidearmorringwhenempty")
-                            config.rings.hideArmorRingWhenEmpty =
-                                config_detail::ParseBool(value, config.rings.hideArmorRingWhenEmpty);
                         else if (key == "armorringradiusscale")
                             config.rings.innerArmorRadiusScale =
                                 config_detail::ParseNumber(value, 0.62, 0.1, 0.95);
-                        else if (key == "hudcolorrefreshms")
-                            config.hudColorRefreshMs =
-                                config_detail::ParseUnsigned(value, 250u, 50u, 5000u);
                     }
                 }
             }

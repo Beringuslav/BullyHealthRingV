@@ -14,50 +14,41 @@ namespace bhrv
         std::uint8_t a{255};
     };
 
-    // Palette IDs used by GTA V's HUD colour table.
-    enum class HudColorId : int
+    inline Rgba8 LerpColor(const Rgba8& from, const Rgba8& to, double amount) noexcept
     {
-        RedDark = 8,
-        BlueDark = 11,
-        GreenDark = 20,
-        RadarHealth = 25,
-        RadarArmour = 26,
-        RadarDamage = 27
-    };
-
-    struct HealthMeterColors
-    {
-        Rgba8 fill{};
-        Rgba8 empty{};
-    };
-
-    // Mirrors GTa4StyleRadar's health warning transition:
-    // 25% and below is the low-health state.
-    inline bool IsLowHealth(double normalizedHealth) noexcept
-    {
-        return std::isfinite(normalizedHealth) && normalizedHealth <= 0.25;
+        amount = std::clamp(amount, 0.0, 1.0);
+        const auto channel = [amount](std::uint8_t a, std::uint8_t b) noexcept
+        {
+            const double value = static_cast<double>(a) +
+                (static_cast<double>(b) - static_cast<double>(a)) * amount;
+            return static_cast<std::uint8_t>(std::lround(value));
+        };
+        return { channel(from.r, to.r), channel(from.g, to.g),
+                 channel(from.b, to.b), channel(from.a, to.a) };
     }
 
-    // The caller supplies colours resolved from GTA V's live HUD palette.
-    // No RGB values are hard-coded here.
-    inline HealthMeterColors SelectHealthMeterColors(
-        double normalizedHealth,
-        const Rgba8& radarHealth,
-        const Rgba8& greenDark,
-        const Rgba8& radarDamage,
-        const Rgba8& redDark) noexcept
+    // The Warriors-inspired health palette: green -> orange -> dark red -> black.
+    // The four stops are evenly spaced over normalized health [0, 1].
+    inline Rgba8 SelectHealthMeterColor(double normalizedHealth) noexcept
     {
-        if (IsLowHealth(normalizedHealth))
-            return { radarDamage, redDark };
+        if (!std::isfinite(normalizedHealth))
+            normalizedHealth = 0.0;
+        const double health = std::clamp(normalizedHealth, 0.0, 1.0);
+        constexpr Rgba8 green{ 98, 175, 2, 255 };   // #62AF02 at 100%
+        constexpr Rgba8 orange{ 204, 99, 5, 255 };  // #CC6305 at 66.7%
+        constexpr Rgba8 red{ 166, 28, 46, 255 };    // #A61C2E at 33.3%
+        constexpr Rgba8 black{ 0, 0, 0, 255 };      // #000000 at 0%
 
-        return { radarHealth, greenDark };
+        if (health >= 2.0 / 3.0)
+            return LerpColor(orange, green, (health - 2.0 / 3.0) * 3.0);
+        if (health >= 1.0 / 3.0)
+            return LerpColor(red, orange, (health - 1.0 / 3.0) * 3.0);
+        return LerpColor(black, red, health * 3.0);
     }
 
-    inline HealthMeterColors SelectArmorMeterColors(
-        const Rgba8& radarArmor,
-        const Rgba8& blueDark) noexcept
+    inline constexpr Rgba8 SelectArmorMeterColor() noexcept
     {
-        return { radarArmor, blueDark };
+        return { 120, 122, 123, 255 }; // #787A7B
     }
 
     inline double NormalizeMeter(double value, double maximum) noexcept
@@ -65,7 +56,6 @@ namespace bhrv
         if (!std::isfinite(value) || !std::isfinite(maximum) ||
             value <= 0.0 || maximum <= 0.0)
             return 0.0;
-
         return std::clamp(value / maximum, 0.0, 1.0);
     }
 

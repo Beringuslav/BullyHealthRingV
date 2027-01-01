@@ -5,30 +5,34 @@
 
 using namespace bhrv;
 
+static bool Same(const Rgba8& a, const Rgba8& b)
+{
+    return a.r == b.r && a.g == b.g && a.b == b.b && a.a == b.a;
+}
+
 int main()
 {
-    const Rgba8 health{ 1, 2, 3, 255 };
-    const Rgba8 greenDark{ 4, 5, 6, 255 };
-    const Rgba8 damage{ 7, 8, 9, 255 };
-    const Rgba8 redDark{ 10, 11, 12, 255 };
-    const Rgba8 armor{ 13, 14, 15, 255 };
-    const Rgba8 blueDark{ 16, 17, 18, 255 };
+    constexpr Rgba8 green{ 98, 175, 2, 255 };
+    constexpr Rgba8 orange{ 204, 99, 5, 255 };
+    constexpr Rgba8 red{ 166, 28, 46, 255 };
+    constexpr Rgba8 black{ 0, 0, 0, 255 };
+    constexpr Rgba8 armor{ 120, 122, 123, 255 };
 
-    const auto normal = SelectHealthMeterColors(0.251, health, greenDark, damage, redDark);
-    assert(normal.fill.r == health.r);
-    assert(normal.empty.r == greenDark.r);
+    assert(Same(SelectHealthMeterColor(1.0), green));
+    assert(Same(SelectHealthMeterColor(2.0 / 3.0), orange));
+    assert(Same(SelectHealthMeterColor(1.0 / 3.0), red));
+    assert(Same(SelectHealthMeterColor(0.0), black));
+    assert(Same(SelectHealthMeterColor(2.0), green));
+    assert(Same(SelectHealthMeterColor(-1.0), black));
+    assert(Same(SelectHealthMeterColor(std::nan("")), black));
+    assert(Same(SelectArmorMeterColor(), armor));
 
-    const auto boundary = SelectHealthMeterColors(0.25, health, greenDark, damage, redDark);
-    assert(boundary.fill.r == damage.r);
-    assert(boundary.empty.r == redDark.r);
-
-    const auto critical = SelectHealthMeterColors(0.01, health, greenDark, damage, redDark);
-    assert(critical.fill.r == damage.r);
-    assert(critical.empty.r == redDark.r);
-
-    const auto armorColors = SelectArmorMeterColors(armor, blueDark);
-    assert(armorColors.fill.r == armor.r);
-    assert(armorColors.empty.r == blueDark.r);
+    const auto upperMid = SelectHealthMeterColor(5.0 / 6.0);
+    assert(upperMid.r == 151 && upperMid.g == 137 && upperMid.b == 4);
+    const auto middleMid = SelectHealthMeterColor(0.5);
+    assert(middleMid.r == 185 && middleMid.g == 64 && middleMid.b == 26);
+    const auto lowerMid = SelectHealthMeterColor(1.0 / 6.0);
+    assert(lowerMid.r == 83 && lowerMid.g == 14 && lowerMid.b == 23);
 
     assert(NormalizeHealth(50.0, 100.0) == 0.5);
     assert(NormalizeArmor(25.0, 100.0) == 0.25);
@@ -36,6 +40,5 @@ int main()
     assert(NormalizeMeter(-1.0, 100.0) == 0.0);
     assert(NormalizeMeter(50.0, 0.0) == 0.0);
     assert(NormalizeMeter(std::nan(""), 100.0) == 0.0);
-
     return 0;
 }
