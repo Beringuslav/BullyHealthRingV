@@ -19,6 +19,14 @@ References:
 - [Script Hook V SDK texture declarations](https://github.com/DevBlocky/ScriptHookV_Template/blob/master/inc/main.h)
 - [FiveM runtime texture declaration](https://github.com/citizenfx/fivem/blob/master/ext/native-decls/CreateRuntimeTextureFromImage.md)
 
+## Direct3D 11 rendering investigation
+
+A separate route is to keep the original PNG files and render their triangles through Script Hook V's Direct3D 11 Present callback. The script thread would continue to discover peds, read game natives, build world-space ring meshes, and publish a frame queue. The Present callback would load the two PNGs as D3D11 shader resources, project the queued vertices with the final camera, and draw textured triangles.
+
+This avoids pretending that Script Hook V's screen-space `drawTexture` API is a world-space renderer and avoids requiring a FiveM-only runtime texture native. It also introduces important engineering requirements: correct camera projection, depth-buffer testing so the ground ring is occluded by the world, Direct3D state restoration, thread-safe frame handoff, and correct alpha blending. These requirements must be implemented and validated before the renderer can be considered complete.
+
+The pure camera-projection helper is covered by unit tests, but it is not yet connected to a Direct3D renderer or validated against the game's actual camera matrices.
+
 ## Implementation decision
 
-Use GTA V's world-space textured-polygon native for geometry submission only after a supported way to bind the original PNG assets to a GTA texture dictionary is established. Do not silently fall back to a 2D HUD sprite, a plain-colour marker, or a different texture. Keep the original `hpbg.png` and `hpfg.png` files unchanged.
+Do not silently fall back to a 2D HUD sprite, a plain-colour marker, or a different texture. Keep the original `hpbg.png` and `hpfg.png` files unchanged. The runtime renderer must use a supported world-space path and preserve depth/occlusion before the mod is ready for an in-game test.

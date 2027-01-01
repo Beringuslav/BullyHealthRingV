@@ -61,4 +61,11 @@ if(BUILD_TESTING)
     target_include_directories(BullyHealthRingVTexturedPolySubmissionTests PRIVATE include)
     target_compile_features(BullyHealthRingVTexturedPolySubmissionTests PRIVATE cxx_std_17)
     add_test(NAME BullyHealthRingV.TexturedPolySubmission COMMAND BullyHealthRingVTexturedPolySubmissionTests)
+
+    add_executable(BullyHealthRingVCameraProjectionTests
+        tests/camera_projection_tests.cpp
+    )
+    target_include_directories(BullyHealthRingVCameraProjectionTests PRIVATE include)
+    target_compile_features(BullyHealthRingVCameraProjectionTests PRIVATE cxx_std_17)
+    add_test(NAME BullyHealthRingV.CameraProjection COMMAND BullyHealthRingVCameraProjectionTests)
 endif()
