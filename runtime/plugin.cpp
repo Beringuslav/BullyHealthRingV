@@ -62,6 +62,8 @@ namespace
     ULONGLONG g_lastConfigReload{};
     ULONGLONG g_lastStatsLog{};
     std::uint32_t g_frameCount{};
+    std::uint32_t g_emptyPedFrames{};
+    std::uint32_t g_emptySelectionFrames{};
 
     constexpr UINT64 HASH_PLAYER_ID = 0x4F8644AF03D0E0D6ULL;
     constexpr UINT64 HASH_GET_PLAYER_PED = 0x43A66C31C68491C0ULL;
@@ -198,7 +200,17 @@ ArmorRingRadiusScale=0.62
 
         const auto background = g_gameRoot / L"radardisc" / L"hpbg.png";
         const auto foreground = g_gameRoot / L"radardisc" / L"hpfg.png";
+        g_renderer.SetLogPath(g_logPath.wstring());
         g_renderer.SetTexturePaths(background.wstring(), foreground.wstring());
+
+        Log("=== BullyHealthRingV diagnostic session started ===");
+        Log("Game root: " + g_gameRoot.string());
+        Log("INI path: " + g_iniPath.string());
+        Log("Log path: " + g_logPath.string());
+        Log("Background texture exists: " +
+            std::string(std::filesystem::exists(background) ? "yes" : "no"));
+        Log("Foreground texture exists: " +
+            std::string(std::filesystem::exists(foreground) ? "yes" : "no"));
 
         if (!std::filesystem::exists(g_iniPath))
         {
@@ -227,7 +239,14 @@ ArmorRingRadiusScale=0.62
             std::istreambuf_iterator<char>(file),
             std::istreambuf_iterator<char>{});
         g_config = bhrv::ParseConfig(contents);
-        Log("Configuration loaded.");
+        Log("Configuration loaded: targeted=" +
+            std::to_string(g_config.pedSelection.showTargetedPed) +
+            ", nearby=" + std::to_string(g_config.pedSelection.showNearbyPeds) +
+            ", attacking=" + std::to_string(g_config.pedSelection.showAttackingPeds) +
+            ", wave=" + std::to_string(g_config.enableWaveEffect) +
+            ", skipVehicles=" + std::to_string(g_config.skipPedsInVehicles) +
+            ", maxDistance=" + std::to_string(g_config.maxDistance) +
+            ", radius=" + std::to_string(g_config.ringRadius));
     }
 
     std::vector<int> GetPedHandles(int playerPed)
@@ -374,6 +393,10 @@ ArmorRingRadiusScale=0.62
         std::vector<bhrv::D3D11RingDrawCommand> commands;
         const auto pedHandles = GetPedHandles(playerPed);
         commands.reserve(pedHandles.size() * 4);
+        if (pedHandles.empty())
+            ++g_emptyPedFrames;
+        else
+            g_emptyPedFrames = 0;
 
         std::size_t selectedCount = 0;
         for (const int ped : pedHandles)
@@ -443,11 +466,19 @@ ArmorRingRadiusScale=0.62
 
         g_renderer.PublishFrame(std::move(commands));
 
-        if (++g_frameCount % 600 == 0)
+        if (selectedCount == 0)
+            ++g_emptySelectionFrames;
+        else
+            g_emptySelectionFrames = 0;
+
+        if (++g_frameCount % 300 == 0)
         {
-            Log("Runtime frame " + std::to_string(g_frameCount) +
-                "; peds enumerated=" + std::to_string(pedHandles.size()) +
-                "; selected=" + std::to_string(selectedCount));
+            Log("Runtime stats: frame=" + std::to_string(g_frameCount) +
+                ", pedsEnumerated=" + std::to_string(pedHandles.size()) +
+                ", selected=" + std::to_string(selectedCount) +
+                ", drawCommands=" + std::to_string(commands.size()) +
+                ", consecutiveEmptyPedFrames=" + std::to_string(g_emptyPedFrames) +
+                ", consecutiveEmptySelectionFrames=" + std::to_string(g_emptySelectionFrames));
         }
     }
 
@@ -467,7 +498,18 @@ ArmorRingRadiusScale=0.62
                 g_lastConfigReload = now;
             }
 
-            BuildFrame();
+            try
+            {
+                BuildFrame();
+            }
+            catch (const std::exception& error)
+            {
+                Log(std::string("ERROR in BuildFrame: ") + error.what());
+            }
+            catch (...)
+            {
+                Log("ERROR in BuildFrame: unknown C++ exception.");
+            }
             g_api.scriptWait(0);
         }
     }
@@ -526,6 +568,36 @@ ArmorRingRadiusScale=0.62
         g_api.ready = true;
         return true;
     }
+
+    DWORD WINAPI BootstrapThread(void*)
+    {
+        InitialisePaths();
+        Log("ASI bootstrap thread started.");
+
+        bool resolved = false;
+        for (int attempt = 1; attempt <= 80; ++attempt)
+        {
+            if (ResolveScriptHook())
+            {
+                resolved = true;
+                break;
+            }
+            Sleep(250);
+        }
+
+        if (!resolved)
+        {
+            Log("FATAL: Script Hook V API could not be resolved after 20 seconds. Script and render callbacks were not registered.");
+            return 0;
+        }
+
+        Log("Registering Direct3D Present callback.");
+        g_api.presentCallbackRegister(&OnPresent);
+        Log("Registering Script Hook V script callback.");
+        g_api.scriptRegister(g_module, &ScriptMain);
+        Log("Script and Present callbacks registered.");
+        return 0;
+    }
 }
 
 BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID)
@@ -534,12 +606,11 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID)
     {
         g_module = module;
         DisableThreadLibraryCalls(module);
-
-        if (ResolveScriptHook())
-        {
-            g_api.presentCallbackRegister(&OnPresent);
-            g_api.scriptRegister(module, &ScriptMain);
-        }
+        HANDLE thread = CreateThread(nullptr, 0, &BootstrapThread, nullptr, 0, nullptr);
+        if (thread)
+            CloseHandle(thread);
+        else
+            OutputDebugStringA("BullyHealthRingV: failed to create bootstrap thread.\\n");
     }
     else if (reason == DLL_PROCESS_DETACH)
     {

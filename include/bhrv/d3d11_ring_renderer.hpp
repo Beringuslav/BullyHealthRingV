@@ -34,6 +34,7 @@ namespace bhrv
     {
     public:
         void SetTexturePaths(std::wstring backgroundPath, std::wstring foregroundPath);
+        void SetLogPath(std::wstring logPath);
         void PublishFrame(std::vector<D3D11RingDrawCommand>&& commands);
         void OnPresent(void* swapChain);
         bool UsesReversedDepth() const noexcept;

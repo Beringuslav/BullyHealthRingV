@@ -61,9 +61,32 @@ namespace bhrv
             }
         )";
 
+        std::mutex g_logMutex;
+        std::wstring g_logPath;
+
         void DebugMessage(const char* message) noexcept
         {
             OutputDebugStringA(message);
+            std::lock_guard<std::mutex> lock(g_logMutex);
+            if (g_logPath.empty())
+                return;
+            HANDLE file = CreateFileW(g_logPath.c_str(), FILE_APPEND_DATA,
+                FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_ALWAYS,
+                FILE_ATTRIBUTE_NORMAL, nullptr);
+            if (file == INVALID_HANDLE_VALUE)
+                return;
+            DWORD written = 0;
+            const DWORD length = static_cast<DWORD>(std::strlen(message));
+            WriteFile(file, message, length, &written, nullptr);
+            CloseHandle(file);
+        }
+
+        void DebugHresult(const char* operation, HRESULT hr) noexcept
+        {
+            char line[256]{};
+            sprintf_s(line, "BullyHealthRingV renderer: %s failed (HRESULT=0x%08lX).\\r\\n",
+                operation, static_cast<unsigned long>(hr));
+            DebugMessage(line);
         }
 
         class PipelineStateGuard
@@ -135,6 +158,12 @@ namespace bhrv
             UINT m_sampleMask{ 0xffffffff };
             UINT m_stencilRef{};
         };
+    }
+
+    void D3D11RingRenderer::SetLogPath(std::wstring logPath)
+    {
+        std::lock_guard<std::mutex> lock(g_logMutex);
+        g_logPath = std::move(logPath);
     }
 
     void D3D11RingRenderer::SetTexturePaths(
@@ -350,7 +379,10 @@ namespace bhrv
         ComPtr<ID3D11Device> device;
         HRESULT hr = swapChain->GetDevice(IID_PPV_ARGS(&device));
         if (FAILED(hr))
+        {
+            DebugHresult("IDXGISwapChain::GetDevice", hr);
             return false;
+        }
 
         if (m_device.Get() == device.Get() && m_resourcesReady.load(std::memory_order_relaxed))
             return true;
@@ -367,7 +399,10 @@ namespace bhrv
             foregroundPath = m_foregroundPath;
         }
         if (backgroundPath.empty() || foregroundPath.empty())
+        {
+            DebugMessage("BullyHealthRingV renderer: texture paths are empty.\\r\\n");
             return false;
+        }
 
         m_backgroundTexture.Reset();
         m_foregroundTexture.Reset();
@@ -413,8 +448,16 @@ namespace bhrv
         ComPtr<ID3D11RenderTargetView> renderTarget;
         ComPtr<ID3D11DepthStencilView> depthView;
         m_context->OMGetRenderTargets(1, &renderTarget, &depthView);
-        if (!renderTarget || !depthView)
+        if (!renderTarget)
+        {
+            DebugMessage("BullyHealthRingV renderer: no D3D11 render target was bound at Present.\\r\\n");
             return;
+        }
+        if (!depthView)
+        {
+            DebugMessage("BullyHealthRingV renderer: no D3D11 depth buffer was bound at Present; world-ring drawing skipped.\\r\\n");
+            return;
+        }
 
         ComPtr<ID3D11DepthStencilState> previousDepth;
         UINT stencilRef = 0;
@@ -444,7 +487,10 @@ namespace bhrv
             const HRESULT hr = m_device->CreateDepthStencilState(
                 &depthDesc, &m_depthState);
             if (FAILED(hr))
+            {
+                DebugHresult("CreateDepthStencilState", hr);
                 return;
+            }
             m_depthFunction = depthFunction;
         }
 
@@ -470,9 +516,13 @@ namespace bhrv
                 continue;
 
             D3D11_MAPPED_SUBRESOURCE mapped{};
-            if (FAILED(m_context->Map(m_vertexBuffer.Get(), 0,
-                D3D11_MAP_WRITE_DISCARD, 0, &mapped)))
+            const HRESULT mapResult = m_context->Map(m_vertexBuffer.Get(), 0,
+                D3D11_MAP_WRITE_DISCARD, 0, &mapped);
+            if (FAILED(mapResult))
+            {
+                DebugHresult("ID3D11DeviceContext::Map", mapResult);
                 continue;
+            }
 
             const std::size_t bytes =
                 command.vertices.size() * sizeof(D3D11RingVertex);
