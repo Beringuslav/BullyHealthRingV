@@ -1,0 +1,66 @@
+#include "bhrv/ring_geometry.hpp"
+
+#include <cassert>
+#include <cmath>
+#include <limits>
+
+using namespace bhrv;
+
+int main()
+{
+    const Vec3 center{ 10.0, 20.0, 3.0 };
+    const Rgba8 tint{ 25, 50, 75, 255 };
+
+    const auto full = BuildRingFan(center, 2.0, 0.0, 1.0, tint);
+    assert(full.triangleFan.size() == RingSegments + 2);
+    assert(full.triangleFan.front().position.x == center.x);
+    assert(full.triangleFan.front().position.y == center.y);
+    assert(full.triangleFan.front().position.z == center.z);
+    assert(full.triangleFan.front().u == 0.5);
+    assert(full.triangleFan.front().v == 0.5);
+    assert(full.triangleFan.front().color.r == tint.r);
+
+    for (std::size_t i = 1; i < full.triangleFan.size(); ++i)
+    {
+        const auto& p = full.triangleFan[i].position;
+        assert(std::abs(std::hypot(p.x - center.x, p.y - center.y) - 2.0) < 1e-9);
+        assert(std::abs(p.z - center.z) < 1e-9);
+    }
+
+    const auto half = BuildRingFan(center, 1.0, 0.0, 0.5, tint);
+    assert(half.triangleFan.size() == 26);
+    assert(BuildRingFan(center, 1.0, 0.0, 0.0, tint).triangleFan.empty());
+    assert(BuildRingFan(center, 1.0, 0.0, 4.0, tint).triangleFan.size() == RingSegments + 2);
+    assert(BuildRingFan(center, 0.0, 0.0, 1.0, tint).triangleFan.empty());
+    assert(BuildRingFan(center, 1.0, 0.0,
+        std::numeric_limits<double>::quiet_NaN(), tint).triangleFan.empty());
+
+    PedRingVisuals visuals{};
+    visuals.outerHealth.visible = true;
+    visuals.outerHealth.radius = 0.7;
+    visuals.outerHealth.backgroundSweep = 1.0;
+    visuals.outerHealth.foregroundSweep = 0.75;
+    visuals.outerHealth.colors.fill = tint;
+    visuals.innerArmor.visible = true;
+    visuals.innerArmor.radius = 0.4;
+    visuals.innerArmor.backgroundSweep = 1.0;
+    visuals.innerArmor.foregroundSweep = 0.5;
+    visuals.innerArmor.colors.fill = Rgba8{ 1, 2, 3, 255 };
+
+    const auto meshes = BuildPedRingMeshes(center, 0.25, visuals);
+    assert(!meshes.healthBackground.triangleFan.empty());
+    assert(meshes.healthBackground.triangleFan.size() == RingSegments + 2);
+    assert(meshes.healthForeground.triangleFan.size() == 38);
+    assert(meshes.armorBackground.triangleFan.size() == RingSegments + 2);
+    assert(meshes.armorForeground.triangleFan.size() == 26);
+    assert(meshes.healthBackground.triangleFan.front().color.r == 255);
+    assert(meshes.healthForeground.triangleFan.front().color.r == tint.r);
+    assert(meshes.armorForeground.triangleFan.front().color.r == 1);
+
+    visuals.innerArmor.visible = false;
+    const auto healthOnly = BuildPedRingMeshes(center, 0.25, visuals);
+    assert(healthOnly.armorBackground.triangleFan.empty());
+    assert(healthOnly.armorForeground.triangleFan.empty());
+
+    return 0;
+}
