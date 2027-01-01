@@ -54,4 +54,11 @@ if(BUILD_TESTING)
     target_include_directories(BullyHealthRingVConfigTests PRIVATE include)
     target_compile_features(BullyHealthRingVConfigTests PRIVATE cxx_std_17)
     add_test(NAME BullyHealthRingV.Configuration COMMAND BullyHealthRingVConfigTests)
+
+    add_executable(BullyHealthRingVTexturedPolySubmissionTests
+        tests/textured_poly_submission_tests.cpp
+    )
+    target_include_directories(BullyHealthRingVTexturedPolySubmissionTests PRIVATE include)
+    target_compile_features(BullyHealthRingVTexturedPolySubmissionTests PRIVATE cxx_std_17)
+    add_test(NAME BullyHealthRingV.TexturedPolySubmission COMMAND BullyHealthRingVTexturedPolySubmissionTests)
 endif()

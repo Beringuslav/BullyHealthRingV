@@ -8,15 +8,16 @@ The goal is to preserve the original mod's 3D ground health ring and its configu
 
 - Original source and configuration reviewed.
 - Original paired textures are stored unchanged in `assets/hpbg.png` and `assets/hpfg.png`.
-- Initial x64 CMake/CI setup, health/armour colour policy tests, ped-selection tests, dual-ring visual-policy tests, and texture-modulation tests are in place.
+- Initial x64 CMake/CI setup, health/armour colour policy tests, ped-selection tests, dual-ring visual-policy tests, texture-modulation tests, INI parsing tests, world-space ring geometry tests, and textured-triangle submission tests are in place.
 - The ring layout is outer health and inner armour. Peds without remaining armour show only the outer health ring by default.
+- The geometry helper recreates the original camera-oriented 48-segment ground fan, then expands it into individual textured triangles while preserving world positions, UVs, vertex colours, and winding.
 - The original texture sequence is modelled: full `hpbg.png` base first, then the value-dependent `hpfg.png` foreground sweep. Vertex-colour modulation tints white foreground pixels while preserving black distress marks; alpha blending preserves source transparency.
-- The runtime ASI, INI loading, world-space rendering, GTA V ped discovery, live HUD palette integration, texture loading/blending, and in-game validation are **not implemented yet**.
+- The runtime ASI, INI file I/O, native ped discovery, live HUD palette integration, custom PNG texture binding for world-space textured polygons, actual native draw submission, and in-game validation are **not implemented yet**.
 - Release-security groundwork is in place: a documented build policy and a PE/x64, Authenticode, and SHA-256 audit script.
 
 ## Requirements
 
-- Grand Theft Auto V Legacy (64-bit), Story Mode.
+- Grand Theft Auto V Legacy.
 - Script Hook V.
 - An ASI loader such as the Script Hook V ASI loader.
 
@@ -28,7 +29,7 @@ Script Hook V and the ASI loader are dependencies and are not included in this r
 - Reuse only the original paired `hpfg.png` and `hpbg.png` textures for both meters, preserving their RGBA data and distressed pattern.
 - For each meter, draw the complete semi-transparent `hpbg.png` base first, then draw the value-dependent `hpfg.png` arc over it. Tint the foreground through vertex colours: white pixels receive the HUD tint and black marks remain black. Preserve source alpha through alpha blending.
 - Outer ring = health; inner ring = armour.
-- Show no inner ring when the ped has no remaining armour by default.
+- `HideArmorRingWhenEmpty=1` hides the inner ring when armour reaches zero; setting it to `0` keeps the empty background ring visible. The option is available in the example INI.
 - Match GTa4StyleRadar's health warning rule: switch to the low-health palette at 25% health or below.
 - Resolve colours from GTA V's HUD palette rather than fixed RGB values.
 - Provide three independent NPC selection switches in the INI:
@@ -48,4 +49,4 @@ See [SECURITY.md](SECURITY.md) for the release-security policy and audit procedu
 
 ## Build status
 
-The current CI validates the x64 build configuration, health/armour colour and ring-policy tests, ped-selection policy tests, texture-compositing behaviour, and source PNG assets. It does not yet produce a playable ASI. Consequently, no GTA V mod binary has been submitted to VirusTotal or verified as detection-free.
+The current CI validates the x64 build configuration, health/armour colour and ring-policy tests, ped-selection policy tests, texture compositing, INI parsing, world-space ring geometry, textured-triangle submission, and source PNG assets. It does not yet produce a playable ASI. Consequently, no GTA V mod binary has been submitted to VirusTotal or verified as detection-free.
