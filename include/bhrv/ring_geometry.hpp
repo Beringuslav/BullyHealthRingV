@@ -37,18 +37,31 @@ namespace bhrv
         std::vector<RingVertex> triangleList;
     };
 
+    inline RingVertex MakeRingVertexWithTextureAngle(
+        const Vec3& center, double radius, double positionAngle,
+        double textureAngle, double cameraAngle, const Rgba8& tint)
+    {
+        // Geometry may move to form the animated fill edge, but texture UVs
+        // stay attached to the undeformed circular disc. This prevents the
+        // hpfg artwork from stretching or twisting as the wave travels.
+        const double textureT = (RingPi * 0.5) + textureAngle - cameraAngle;
+        const double u = radius <= 1.0e-12 ? 0.5
+            : 0.5 + 0.5 * std::cos(textureT);
+        const double v = radius <= 1.0e-12 ? 0.5
+            : 0.5 - 0.5 * std::sin(textureT);
+        return {
+            { center.x + radius * std::cos(positionAngle),
+              center.y + radius * std::sin(positionAngle), center.z },
+            u, v, tint
+        };
+    }
+
     inline RingVertex MakeRingVertex(
         const Vec3& center, double radius, double angle,
         double cameraAngle, const Rgba8& tint)
     {
-        const double t = (RingPi * 0.5) + angle - cameraAngle;
-        const double u = radius <= 1.0e-12 ? 0.5 : 0.5 + 0.5 * std::cos(t);
-        const double v = radius <= 1.0e-12 ? 0.5 : 0.5 - 0.5 * std::sin(t);
-        return {
-            { center.x + radius * std::cos(angle),
-              center.y + radius * std::sin(angle), center.z },
-            u, v, tint
-        };
+        return MakeRingVertexWithTextureAngle(
+            center, radius, angle, angle, cameraAngle, tint);
     }
 
     // Camera-oriented world-space fan, matching the original 48-segment
@@ -159,10 +172,14 @@ namespace bhrv
 
             const RingVertex innerStart =
                 MakeRingVertex(center, r0, cameraAngle, cameraAngle, tint);
+            const double baseEndAngle =
+                cameraAngle - baseSweep;
             const RingVertex innerEnd =
-                MakeRingVertex(center, r0, end0, cameraAngle, tint);
+                MakeRingVertexWithTextureAngle(
+                    center, r0, end0, baseEndAngle, cameraAngle, tint);
             const RingVertex outerEnd =
-                MakeRingVertex(center, r1, end1, cameraAngle, tint);
+                MakeRingVertexWithTextureAngle(
+                    center, r1, end1, baseEndAngle, cameraAngle, tint);
             const RingVertex outerStart =
                 MakeRingVertex(center, r1, cameraAngle, cameraAngle, tint);
 

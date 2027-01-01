@@ -79,6 +79,16 @@ int main()
                      waveHalf.triangleList[i].position.y) < 1e-12;
     assert(!timeChangesWave);
 
+    // The travelling wave changes only geometry; the source texture remains
+    // mapped to the same circular coordinates at every animation time.
+    for (std::size_t i = 0; i < waveHalf.triangleList.size(); ++i)
+    {
+        assert(std::abs(laterWave.triangleList[i].u -
+                        waveHalf.triangleList[i].u) < 1e-12);
+        assert(std::abs(laterWave.triangleList[i].v -
+                        waveHalf.triangleList[i].v) < 1e-12);
+    }
+
     const auto fullWave = BuildWaveRingFan(center, 0.7, 0.25, 1.0, tint, 1.0, 0.0);
     assert(fullWave.triangleList.empty());
     assert(fullWave.triangleFan.size() == RingSegments + 2);
