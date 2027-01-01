@@ -14,7 +14,6 @@ The goal is to preserve the original mod's 3D ground health ring and its configu
 - The geometry helper recreates the original camera-oriented 48-segment ground fan, then expands it into individual textured triangles while preserving world positions, UVs, vertex colours, and winding.
 - The original texture sequence is modelled: full `hpbg.png` base first, then the value-dependent `hpfg.png` foreground sweep. The optional wave changes only the foreground fill edge, never the source textures or alpha. Vertex-colour modulation tints white foreground pixels while preserving black distress marks; alpha blending preserves source transparency.
 - The runtime ASI, INI file I/O, native ped discovery, custom PNG texture binding for world-space textured polygons, actual native draw submission, and in-game validation are **not implemented yet**.
-- Release-security groundwork is in place: a documented build policy and a PE/x64, Authenticode, and SHA-256 audit script.
 
 ## Requirements
 
@@ -41,12 +40,6 @@ Script Hook V and the ASI loader are dependencies and are not included in this r
 - Preserve distance, height, vehicle, and positioning controls.
 
 The example configuration is [BullyHealthRingV.ini.example](BullyHealthRingV.ini.example).
-
-## Antivirus and release integrity
-
-The project will not use packers, binary obfuscation, anti-debug tricks, or process-injection techniques to conceal its behaviour. Any exceptional low-level technique needed by the mod must be justified and documented. Release binaries must be built from the published source, audited as Windows x64 PE files, and accompanied by SHA-256 hashes. Suspected false positives must be submitted to the detecting vendor for review; a clean CI build alone is not proof that antivirus engines consider a binary safe.
-
-See [SECURITY.md](SECURITY.md) for the release-security policy and audit procedure.
 
 ## Build status
 

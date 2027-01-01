@@ -21,7 +21,8 @@ namespace bhrv
         {
             const double value = static_cast<double>(a) +
                 (static_cast<double>(b) - static_cast<double>(a)) * amount;
-            return static_cast<std::uint8_t>(std::lround(value));
+            // Avoid floating-point representation error at exact half-channel values.
+            return static_cast<std::uint8_t>(std::lround(value + 1.0e-9));
         };
         return { channel(from.r, to.r), channel(from.g, to.g),
                  channel(from.b, to.b), channel(from.a, to.a) };
