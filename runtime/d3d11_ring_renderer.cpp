@@ -424,6 +424,7 @@ namespace bhrv
             return false;
         }
 
+        DebugMessage("BullyHealthRingV renderer: D3D11 device, PNG textures, shaders, input layout, blend/depth/rasterizer states initialised successfully.\\r\\n");
         m_resourcesReady.store(true, std::memory_order_relaxed);
         return true;
     }
@@ -487,12 +488,14 @@ namespace bhrv
                 : (reversed ? D3D11_COMPARISON_GREATER_EQUAL
                             : D3D11_COMPARISON_LESS_EQUAL);
 
-        if (!m_depthState || m_depthFunction != depthFunction)
+        const bool depthEnabled = depthView != nullptr;
+        if (!m_depthState || m_depthFunction != depthFunction ||
+            m_depthEnabled != depthEnabled)
         {
             D3D11_DEPTH_STENCIL_DESC depthDesc{};
             // GTA may unbind the depth-stencil view before Present. In that
             // case explicitly disable depth testing for the fallback pass.
-            depthDesc.DepthEnable = depthView != nullptr ? TRUE : FALSE;
+            depthDesc.DepthEnable = depthEnabled ? TRUE : FALSE;
             depthDesc.DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ZERO;
             depthDesc.DepthFunc = depthFunction;
             const HRESULT hr = m_device->CreateDepthStencilState(
@@ -503,6 +506,7 @@ namespace bhrv
                 return;
             }
             m_depthFunction = depthFunction;
+            m_depthEnabled = depthEnabled;
         }
 
         PipelineStateGuard stateGuard(m_context.Get());
@@ -519,6 +523,59 @@ namespace bhrv
         m_context->RSSetState(m_rasterizerState.Get());
         ID3D11SamplerState* sampler = m_sampler.Get();
         m_context->PSSetSamplers(0, 1, &sampler);
+
+        UINT viewportCount = 1;
+        D3D11_VIEWPORT viewport{};
+        m_context->RSGetViewports(&viewportCount, &viewport);
+        D3D11_TEXTURE2D_DESC targetDesc{};
+        ComPtr<ID3D11Resource> targetResource;
+        renderTarget->GetResource(&targetResource);
+        ComPtr<ID3D11Texture2D> targetTexture;
+        if (targetResource && SUCCEEDED(targetResource.As(&targetTexture)))
+            targetTexture->GetDesc(&targetDesc);
+
+        static std::uint64_t diagnosticDrawFrames = 0;
+        ++diagnosticDrawFrames;
+        if (diagnosticDrawFrames == 1 || diagnosticDrawFrames % 300 == 0)
+        {
+            std::size_t commandCount = 0;
+            std::size_t vertexCount = 0;
+            std::size_t inClipCount = 0;
+            double minX = std::numeric_limits<double>::max();
+            double minY = std::numeric_limits<double>::max();
+            double maxX = -std::numeric_limits<double>::max();
+            double maxY = -std::numeric_limits<double>::max();
+            for (const auto& item : m_currentFrame)
+            {
+                if (item.vertices.empty())
+                    continue;
+                ++commandCount;
+                vertexCount += item.vertices.size();
+                for (const auto& vertex : item.vertices)
+                {
+                    if (vertex.w <= 0.0f)
+                        continue;
+                    const double x = vertex.x / vertex.w;
+                    const double y = vertex.y / vertex.w;
+                    minX = (std::min)(minX, x);
+                    minY = (std::min)(minY, y);
+                    maxX = (std::max)(maxX, x);
+                    maxY = (std::max)(maxY, y);
+                    if (x >= -1.0 && x <= 1.0 && y >= -1.0 && y <= 1.0)
+                        ++inClipCount;
+                }
+            }
+            char line[512]{};
+            if (vertexCount != 0)
+                sprintf_s(line, "BullyHealthRingV renderer stats: commands=%zu vertices=%zu verticesInsideClip=%zu ndcBounds=[%.3f,%.3f]-[%.3f,%.3f] viewport=%.0fx%.0f target=%ux%u depthView=%s depthEnabled=%s\\r\\n",
+                    commandCount, vertexCount, inClipCount, minX, minY, maxX, maxY,
+                    viewport.Width, viewport.Height, targetDesc.Width, targetDesc.Height,
+                    depthView ? "yes" : "no", depthEnabled ? "yes" : "no");
+            else
+                sprintf_s(line, "BullyHealthRingV renderer stats: commands=0 vertices=0 viewport=%.0fx%.0f target=%ux%u\\r\\n",
+                    viewport.Width, viewport.Height, targetDesc.Width, targetDesc.Height);
+            DebugMessage(line);
+        }
 
         for (const auto& command : m_currentFrame)
         {
