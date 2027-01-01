@@ -561,16 +561,28 @@ namespace bhrv
         if (previousDepth)
             previousDepth->GetDesc(&previousDepthDesc);
 
-        const bool reversed = previousDepth &&
-            (previousDepthDesc.DepthFunc == D3D11_COMPARISON_GREATER ||
-             previousDepthDesc.DepthFunc == D3D11_COMPARISON_GREATER_EQUAL);
+        const D3D11_COMPARISON_FUNC observedDepthFunction =
+            previousDepth ? previousDepthDesc.DepthFunc : D3D11_COMPARISON_LESS_EQUAL;
+        const bool reversed =
+            observedDepthFunction == D3D11_COMPARISON_GREATER ||
+            observedDepthFunction == D3D11_COMPARISON_GREATER_EQUAL;
+        const bool comparableDepthFunction =
+            observedDepthFunction == D3D11_COMPARISON_LESS ||
+            observedDepthFunction == D3D11_COMPARISON_LESS_EQUAL ||
+            observedDepthFunction == D3D11_COMPARISON_GREATER ||
+            observedDepthFunction == D3D11_COMPARISON_GREATER_EQUAL;
         m_reversedDepth.store(reversed, std::memory_order_relaxed);
 
-        const D3D11_COMPARISON_FUNC depthFunction =
-            previousDepth && previousDepthDesc.DepthEnable
-                ? previousDepthDesc.DepthFunc
-                : (reversed ? D3D11_COMPARISON_GREATER_EQUAL
-                            : D3D11_COMPARISON_LESS_EQUAL);
+        // Present callbacks can inherit a UI/post-processing depth state.
+        // EQUAL, NEVER, ALWAYS and NOT_EQUAL are not suitable for projected
+        // world geometry and can make every ring fragment fail. Preserve the
+        // game's normal/reversed comparison only when it is a depth ordering.
+        const D3D11_COMPARISON_FUNC depthFunction = comparableDepthFunction
+            ? observedDepthFunction
+            : (reversed ? D3D11_COMPARISON_GREATER_EQUAL
+                        : D3D11_COMPARISON_LESS_EQUAL);
+        if (!comparableDepthFunction)
+            DebugMessage("BullyHealthRingV renderer: inherited depth comparison is not suitable for world rings; using a depth-order comparison instead.\\r\\n");
 
         const bool depthEnabled = depthView != nullptr;
         if (!m_depthState || m_depthFunction != depthFunction ||

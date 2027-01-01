@@ -206,9 +206,6 @@ ArmorRingRadiusScale=0.62
         g_renderer.SetTexturePaths(background.wstring(), foreground.wstring());
 
         Log("=== BullyHealthRingV diagnostic session started ===");
-        Log("Game root: " + g_gameRoot.string());
-        Log("INI path: " + g_iniPath.string());
-        Log("Log path: " + g_logPath.string());
         Log("Background texture exists: " +
             std::string(std::filesystem::exists(background) ? "yes" : "no"));
         Log("Foreground texture exists: " +
