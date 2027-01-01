@@ -1,0 +1,22 @@
+cmake_minimum_required(VERSION 3.24)
+
+project(BullyHealthRingV VERSION 0.1.0 LANGUAGES CXX)
+
+if(NOT WIN32)
+    message(FATAL_ERROR "BullyHealthRingV targets Windows only.")
+endif()
+
+if(NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
+    message(FATAL_ERROR "BullyHealthRingV must be built for 64-bit Windows (x64).")
+endif()
+
+include(CTest)
+
+if(BUILD_TESTING)
+    add_executable(BullyHealthRingVHealthMeterTests
+        tests/health_meter_color_tests.cpp
+    )
+    target_include_directories(BullyHealthRingVHealthMeterTests PRIVATE include)
+    target_compile_features(BullyHealthRingVHealthMeterTests PRIVATE cxx_std_17)
+    add_test(NAME BullyHealthRingV.HealthMeterColors COMMAND BullyHealthRingVHealthMeterTests)
+endif()
