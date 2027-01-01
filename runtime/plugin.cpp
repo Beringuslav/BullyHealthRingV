@@ -64,6 +64,8 @@ namespace
     std::uint32_t g_frameCount{};
     std::uint32_t g_emptyPedFrames{};
     std::uint32_t g_emptySelectionFrames{};
+    std::string g_lastConfigContents;
+    bool g_loggedMissingPlayerPed{};
 
     constexpr UINT64 HASH_PLAYER_ID = 0x4F8644AF03D0E0D6ULL;
     constexpr UINT64 HASH_GET_PLAYER_PED = 0x43A66C31C68491C0ULL;
@@ -239,14 +241,18 @@ ArmorRingRadiusScale=0.62
             std::istreambuf_iterator<char>(file),
             std::istreambuf_iterator<char>{});
         g_config = bhrv::ParseConfig(contents);
-        Log("Configuration loaded: targeted=" +
-            std::to_string(g_config.pedSelection.showTargetedPed) +
-            ", nearby=" + std::to_string(g_config.pedSelection.showNearbyPeds) +
-            ", attacking=" + std::to_string(g_config.pedSelection.showAttackingPeds) +
-            ", wave=" + std::to_string(g_config.enableWaveEffect) +
-            ", skipVehicles=" + std::to_string(g_config.skipPedsInVehicles) +
-            ", maxDistance=" + std::to_string(g_config.maxDistance) +
-            ", radius=" + std::to_string(g_config.ringRadius));
+        if (contents != g_lastConfigContents)
+        {
+            g_lastConfigContents = contents;
+            Log("Configuration loaded: targeted=" +
+                std::to_string(g_config.pedSelection.showTargetedPed) +
+                ", nearby=" + std::to_string(g_config.pedSelection.showNearbyPeds) +
+                ", attacking=" + std::to_string(g_config.pedSelection.showAttackingPeds) +
+                ", wave=" + std::to_string(g_config.enableWaveEffect) +
+                ", skipVehicles=" + std::to_string(g_config.skipPedsInVehicles) +
+                ", maxDistance=" + std::to_string(g_config.maxDistance) +
+                ", radius=" + std::to_string(g_config.ringRadius));
+        }
     }
 
     std::vector<int> GetPedHandles(int playerPed)
@@ -346,6 +352,11 @@ ArmorRingRadiusScale=0.62
         const int playerPed = CallNative<int>(HASH_GET_PLAYER_PED, playerId);
         if (playerPed == 0)
         {
+            if (!g_loggedMissingPlayerPed)
+            {
+                Log("WARNING: PLAYER_PED_ID returned 0; ped scanning cannot start yet.");
+                g_loggedMissingPlayerPed = true;
+            }
             g_renderer.PublishFrame({});
             return;
         }
@@ -464,6 +475,7 @@ ArmorRingRadiusScale=0.62
             ++selectedCount;
         }
 
+        const std::size_t drawCommandCount = commands.size();
         g_renderer.PublishFrame(std::move(commands));
 
         if (selectedCount == 0)
@@ -476,7 +488,7 @@ ArmorRingRadiusScale=0.62
             Log("Runtime stats: frame=" + std::to_string(g_frameCount) +
                 ", pedsEnumerated=" + std::to_string(pedHandles.size()) +
                 ", selected=" + std::to_string(selectedCount) +
-                ", drawCommands=" + std::to_string(commands.size()) +
+                ", drawCommands=" + std::to_string(drawCommandCount) +
                 ", consecutiveEmptyPedFrames=" + std::to_string(g_emptyPedFrames) +
                 ", consecutiveEmptySelectionFrames=" + std::to_string(g_emptySelectionFrames));
         }

@@ -11,6 +11,9 @@
 #include <cstdint>
 #include <cstring>
 #include <limits>
+#include <mutex>
+#include <string>
+#include <unordered_set>
 #include <vector>
 
 using Microsoft::WRL::ComPtr;
@@ -62,12 +65,15 @@ namespace bhrv
         )";
 
         std::mutex g_logMutex;
+        std::unordered_set<std::string> g_loggedMessages;
         std::wstring g_logPath;
 
         void DebugMessage(const char* message) noexcept
         {
-            OutputDebugStringA(message);
             std::lock_guard<std::mutex> lock(g_logMutex);
+            if (!g_loggedMessages.insert(message).second)
+                return;
+            OutputDebugStringA(message);
             if (g_logPath.empty())
                 return;
             HANDLE file = CreateFileW(g_logPath.c_str(), FILE_APPEND_DATA,
