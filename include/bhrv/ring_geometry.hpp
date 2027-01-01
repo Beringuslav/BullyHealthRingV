@@ -39,16 +39,18 @@ namespace bhrv
 
     inline RingVertex MakeRingVertexWithTextureAngle(
         const Vec3& center, double radius, double positionAngle,
-        double textureAngle, double cameraAngle, const Rgba8& tint)
+        double textureAngle, double cameraAngle, const Rgba8& tint,
+        double textureRadiusFraction = 1.0)
     {
         // Geometry may move to form the animated fill edge, but texture UVs
-        // stay attached to the undeformed circular disc. This prevents the
-        // hpfg artwork from stretching or twisting as the wave travels.
+        // stay attached to the undeformed circular disc. The radial UV must
+        // also follow the mesh radius: without this scale every radial strip
+        // samples the outer rim of hpfg and produces broken-looking fills.
         const double textureT = (RingPi * 0.5) + textureAngle - cameraAngle;
-        const double u = radius <= 1.0e-12 ? 0.5
-            : 0.5 + 0.5 * std::cos(textureT);
-        const double v = radius <= 1.0e-12 ? 0.5
-            : 0.5 - 0.5 * std::sin(textureT);
+        const double textureRadius = radius <= 1.0e-12 ? 0.0
+            : std::clamp(textureRadiusFraction, 0.0, 1.0);
+        const double u = 0.5 + 0.5 * textureRadius * std::cos(textureT);
+        const double v = 0.5 - 0.5 * textureRadius * std::sin(textureT);
         return {
             { center.x + radius * std::cos(positionAngle),
               center.y + radius * std::sin(positionAngle), center.z },
@@ -170,18 +172,28 @@ namespace bhrv
             const double end1 = endAngleAt(static_cast<double>(index + 1) /
                 static_cast<double>(RingSegments));
 
+            const double radialFraction0 =
+                static_cast<double>(index) / static_cast<double>(RingSegments);
+            const double radialFraction1 =
+                static_cast<double>(index + 1) / static_cast<double>(RingSegments);
             const RingVertex innerStart =
-                MakeRingVertex(center, r0, cameraAngle, cameraAngle, tint);
+                MakeRingVertexWithTextureAngle(
+                    center, r0, cameraAngle, cameraAngle, cameraAngle, tint,
+                    radialFraction0);
             const double baseEndAngle =
                 cameraAngle - baseSweep;
             const RingVertex innerEnd =
                 MakeRingVertexWithTextureAngle(
-                    center, r0, end0, baseEndAngle, cameraAngle, tint);
+                    center, r0, end0, baseEndAngle, cameraAngle, tint,
+                    radialFraction0);
             const RingVertex outerEnd =
                 MakeRingVertexWithTextureAngle(
-                    center, r1, end1, baseEndAngle, cameraAngle, tint);
+                    center, r1, end1, baseEndAngle, cameraAngle, tint,
+                    radialFraction1);
             const RingVertex outerStart =
-                MakeRingVertex(center, r1, cameraAngle, cameraAngle, tint);
+                MakeRingVertexWithTextureAngle(
+                    center, r1, cameraAngle, cameraAngle, cameraAngle, tint,
+                    radialFraction1);
 
             mesh.triangleList.push_back(innerStart);
             mesh.triangleList.push_back(innerEnd);

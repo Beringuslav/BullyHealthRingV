@@ -79,8 +79,19 @@ int main()
                      waveHalf.triangleList[i].position.y) < 1e-12;
     assert(!timeChangesWave);
 
-    // The travelling wave changes only geometry; the source texture remains
-    // mapped to the same circular coordinates at every animation time.
+    // Radial strips must sample the corresponding radius of the source
+    // disc, not repeatedly sample its outer rim. The first strip spans
+    // radius 0 to 1/48 of the full texture radius.
+    const auto& firstWaveCenter = waveHalf.triangleList[0];
+    const auto& firstWaveOuter = waveHalf.triangleList[2];
+    assert(std::abs(firstWaveCenter.u - 0.5) < 1e-12);
+    assert(std::abs(firstWaveCenter.v - 0.5) < 1e-12);
+    assert(std::abs(std::hypot(firstWaveOuter.u - 0.5,
+                               firstWaveOuter.v - 0.5) -
+                    (0.5 / static_cast<double>(RingSegments))) < 1e-12);
+
+    // The travelling wave changes only geometry; both radial and angular
+    // source-texture coordinates remain stable at every animation time.
     for (std::size_t i = 0; i < waveHalf.triangleList.size(); ++i)
     {
         assert(std::abs(laterWave.triangleList[i].u -

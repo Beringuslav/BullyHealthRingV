@@ -87,6 +87,7 @@ namespace
     constexpr UINT64 HASH_GET_FINAL_RENDERED_CAM_FAR_CLIP = 0xDFC8CBC606FDB0FCULL;
     constexpr UINT64 HASH_GET_ASPECT_RATIO = 0xF1307EF624A80D87ULL;
     constexpr UINT64 HASH_GET_GAME_TIMER = 0x9CD27B0045628463ULL;
+    constexpr UINT64 HASH_GET_GROUND_Z_FOR_3D_COORD = 0xC906A7DAB05C8D2BULL;
 
     template <typename T>
     UINT64 PackNativeArgument(T value) noexcept
@@ -482,8 +483,23 @@ ArmorRingRadiusScale=0.62
             if (!g_config.tintByHealth)
                 visuals.outerHealth.color = { 255, 255, 255, 255 };
 
+            // Keep the meter attached to the ground plane even when
+            // the ped is ragdolling and its entity origin moves with the body.
+            // Fall back to the configured offset when the ground query cannot
+            // resolve a surface (for example, unloaded or unusual interior data).
+            float groundZ{};
+            const bool hasGroundZ = CallNative<bool>(
+                HASH_GET_GROUND_Z_FOR_3D_COORD,
+                static_cast<float>(pedPosition.x),
+                static_cast<float>(pedPosition.y),
+                static_cast<float>(pedPosition.z + 1.5),
+                &groundZ, false, false);
+
             bhrv::Vec3 ringCenter = pedPosition;
-            ringCenter.z -= g_config.footOffset - g_config.groundLift;
+            if (hasGroundZ && std::isfinite(groundZ))
+                ringCenter.z = static_cast<double>(groundZ) + g_config.groundLift;
+            else
+                ringCenter.z -= g_config.footOffset - g_config.groundLift;
 
             const bhrv::PedRingTriangles triangles =
                 bhrv::BuildPedRingTriangles(ringCenter, cameraAngle, visuals,
