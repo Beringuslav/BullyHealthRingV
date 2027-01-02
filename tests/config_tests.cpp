@@ -11,7 +11,7 @@ int main()
     assert(!defaults.pedSelection.showTargetedPed);
     assert(defaults.pedSelection.showNearbyPeds);
     assert(!defaults.pedSelection.showAttackingPeds);
-    assert(defaults.rings.innerArmorRadiusScale == 0.70);
+    assert(defaults.rings.innerArmorRadiusScale == 0.74);
     assert(defaults.ringRadius == 0.7);
     assert(defaults.enableWaveEffect);
     assert(defaults.rings.outerHealthRadius == 0.7);
@@ -51,7 +51,7 @@ HudColorRefreshMs=500
     assert(parsed.maxHeightDiff == 8.0);
     assert(parsed.footOffset == 1.1);
     assert(parsed.groundLift == 0.08);
-    assert(parsed.rings.innerArmorRadiusScale == 0.7);
+    assert(parsed.rings.innerArmorRadiusScale == 0.74);
     // Legacy ShowArmorRing=0 is ignored; armour visibility is not configurable.
     PedMeterValues legacyIniMeters{ 80.0, 100.0, 30.0, 100.0 };
     assert(BuildPedRingVisuals(parsed.rings, legacyIniMeters).innerArmor.visible);
@@ -70,13 +70,16 @@ HudColorRefreshMs=500
         "ArmorRingRadiusScale=nan\n");
     assert(bounded.ringRadius == 5.0);
     assert(bounded.maxDistance == 1.0);
-    assert(bounded.rings.innerArmorRadiusScale == 0.70);
+    assert(bounded.rings.innerArmorRadiusScale == 0.74);
 
     const ModConfig upgradedLegacyRadius = ParseConfig(
         "[BullyHealthRingV]\nArmorRingRadiusScale=0.62\n");
-    assert(upgradedLegacyRadius.rings.innerArmorRadiusScale == 0.70);
+    assert(upgradedLegacyRadius.rings.innerArmorRadiusScale == 0.74);
+    const ModConfig upgradedCurrentRadius = ParseConfig(
+        "[BullyHealthRingV]\nArmorRingRadiusScale=0.70\n");
+    assert(upgradedCurrentRadius.rings.innerArmorRadiusScale == 0.74);
     const ModConfig upgradedPreviousRadius = ParseConfig(
         "[BullyHealthRingV]\nArmorRingRadiusScale=0.82\n");
-    assert(upgradedPreviousRadius.rings.innerArmorRadiusScale == 0.70);
+    assert(upgradedPreviousRadius.rings.innerArmorRadiusScale == 0.74);
     return 0;
 }

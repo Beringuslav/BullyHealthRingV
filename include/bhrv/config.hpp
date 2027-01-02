@@ -151,15 +151,16 @@ namespace bhrv
                         else if (key == "armorringradiusscale")
                         {
                             const double parsedScale =
-                                config_detail::ParseNumber(value, 0.70, 0.1, 0.95);
-                            // 0.62 and 0.82 were earlier package defaults.
+                                config_detail::ParseNumber(value, 0.74, 0.1, 0.95);
+                            // 0.62, 0.70 and 0.82 were earlier package defaults.
                             // Upgrade either untouched value to the measured
                             // edge-to-edge scale of the original ring artwork.
                             const bool legacyDefault =
                                 std::abs(parsedScale - 0.62) < 1.0e-9 ||
+                                std::abs(parsedScale - 0.70) < 1.0e-9 ||
                                 std::abs(parsedScale - 0.82) < 1.0e-9;
                             config.rings.innerArmorRadiusScale =
-                                legacyDefault ? 0.70 : parsedScale;
+                                legacyDefault ? 0.74 : parsedScale;
                         }
                     }
                 }

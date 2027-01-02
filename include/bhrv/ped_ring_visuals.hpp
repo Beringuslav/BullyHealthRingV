@@ -7,7 +7,7 @@ namespace bhrv
     struct PedRingSettings
     {
         double outerHealthRadius{ 0.7 };
-        double innerArmorRadiusScale{ 0.70 };
+        double innerArmorRadiusScale{ 0.74 };
     };
 
     struct PedMeterValues

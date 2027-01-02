@@ -7,7 +7,7 @@ using namespace bhrv;
 int main()
 {
     PedRingSettings settings{};
-    assert(settings.innerArmorRadiusScale == 0.70);
+    assert(settings.innerArmorRadiusScale == 0.74);
     assert(ShouldRenderWorldMeters(false));
     assert(!ShouldRenderWorldMeters(true));
 
@@ -19,6 +19,7 @@ int main()
     assert(both.outerHealth.normalizedFill == 0.8);
     assert(both.innerArmor.normalizedFill == 0.4);
     assert(both.outerHealth.radius > both.innerArmor.radius);
+    assert(both.innerArmor.radius == both.outerHealth.radius * 0.74);
     assert(both.outerHealth.color.r == SelectHealthMeterColor(0.8).r);
     assert(both.innerArmor.color.r == 120);
     assert(both.innerArmor.color.g == 122);

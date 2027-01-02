@@ -201,7 +201,7 @@ FootOffset=0.95
 GroundLift=0.04
 
 ; Inner armour ring appears automatically only for peds with armour.
-ArmorRingRadiusScale=0.70
+ArmorRingRadiusScale=0.74
 )ini";
 
     void InitialisePaths()
