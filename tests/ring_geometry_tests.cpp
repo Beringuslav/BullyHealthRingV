@@ -101,8 +101,8 @@ int main()
         const std::size_t row = (radialIndex - 1) * 4 * 6;
         const auto& edgeVertex = waveHalf.triangleList[row + 3 * 6 + 4];
         const auto& midVertex = waveHalf.triangleList[row + 1 * 6 + 4];
-        const double edgeBase = -baseSweep;
-        const double midBase = -baseSweep * 0.5;
+        const double edgeBase = 0.25 - baseSweep;
+        const double midBase = 0.25 - baseSweep * 0.5;
         const double edgeAngle = std::atan2(
             edgeVertex.position.y - center.y,
             edgeVertex.position.x - center.x);
