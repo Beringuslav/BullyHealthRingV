@@ -34,11 +34,10 @@ int main()
     assert(noArmor.outerHealth.visible);
     assert(!noArmor.innerArmor.visible);
 
-    // Empty armour stays hidden regardless of any legacy INI key.
-    settings.showArmorRing = false;
+    // Armour visibility is automatic and cannot be disabled through settings.
     values.armor = 50.0;
-    const auto disabled = BuildPedRingVisuals(settings, values);
-    assert(!disabled.innerArmor.visible);
-    assert(disabled.outerHealth.visible);
+    const auto automatic = BuildPedRingVisuals(settings, values);
+    assert(automatic.innerArmor.visible);
+    assert(automatic.outerHealth.visible);
     return 0;
 }

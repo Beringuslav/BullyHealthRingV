@@ -11,7 +11,6 @@ int main()
     assert(!defaults.pedSelection.showTargetedPed);
     assert(defaults.pedSelection.showNearbyPeds);
     assert(!defaults.pedSelection.showAttackingPeds);
-    assert(defaults.rings.showArmorRing);
     assert(defaults.rings.innerArmorRadiusScale == 0.70);
     assert(defaults.ringRadius == 0.7);
     assert(defaults.enableWaveEffect);
@@ -32,7 +31,7 @@ MaxDistance=42
 MaxHeightDiff=8
 FootOffset=1.1
 GroundLift=0.08
-ShowArmorRing=1
+ShowArmorRing=0
 ArmorRingRadiusScale=0.7
 ; Legacy keys are ignored and cannot override mandatory empty-armour hiding.
 HideArmorRingWhenEmpty=0
@@ -52,8 +51,10 @@ HudColorRefreshMs=500
     assert(parsed.maxHeightDiff == 8.0);
     assert(parsed.footOffset == 1.1);
     assert(parsed.groundLift == 0.08);
-    assert(parsed.rings.showArmorRing);
     assert(parsed.rings.innerArmorRadiusScale == 0.7);
+    // Legacy ShowArmorRing=0 is ignored; armour visibility is not configurable.
+    PedMeterValues legacyIniMeters{ 80.0, 100.0, 30.0, 100.0 };
+    assert(BuildPedRingVisuals(parsed.rings, legacyIniMeters).innerArmor.visible);
 
     PedMeterValues meters{ 80.0, 100.0, 0.0, 100.0 };
     auto visuals = BuildPedRingVisuals(parsed.rings, meters);

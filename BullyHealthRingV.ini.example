@@ -23,10 +23,7 @@ MaxHeightDiff=6.0
 FootOffset=0.95
 GroundLift=0.04
 
-; Outer health ring / inner armour ring.
-ShowArmorRing=1
-; The inner armour ring is always hidden when armour reaches zero.
-; This behaviour is mandatory and cannot be disabled.
+; Inner armour ring is built in and appears automatically only when a ped has armour.
 ; Inner ring radius as a fraction of the outer ring radius.
 ; Matches the visible alpha edges of hpbg.png / hpfg.png so the two bands touch.
 ArmorRingRadiusScale=0.70

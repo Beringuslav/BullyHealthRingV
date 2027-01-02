@@ -6,7 +6,6 @@ namespace bhrv
 {
     struct PedRingSettings
     {
-        bool showArmorRing{ true };
         double outerHealthRadius{ 0.7 };
         double innerArmorRadiusScale{ 0.70 };
     };
@@ -56,8 +55,9 @@ namespace bhrv
 
         const double normalizedArmor =
             NormalizeArmor(values.armor, values.maximumArmor);
-        // An empty armour ring is always hidden; this is not configurable.
-        result.innerArmor.visible = settings.showArmorRing && normalizedArmor > 0.0;
+        // Armour visibility is intrinsic: show the inner ring only while this
+        // ped has armour. There is deliberately no user-facing toggle.
+        result.innerArmor.visible = normalizedArmor > 0.0;
         result.innerArmor.normalizedFill = normalizedArmor;
         result.innerArmor.foregroundSweep = normalizedArmor;
         result.innerArmor.radius =

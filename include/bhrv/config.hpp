@@ -148,9 +148,6 @@ namespace bhrv
                             config.footOffset = config_detail::ParseNumber(value, 0.95, 0.0, 3.0);
                         else if (key == "groundlift")
                             config.groundLift = config_detail::ParseNumber(value, 0.04, 0.0, 1.0);
-                        else if (key == "showarmorring")
-                            config.rings.showArmorRing =
-                                config_detail::ParseBool(value, config.rings.showArmorRing);
                         else if (key == "armorringradiusscale")
                         {
                             const double parsedScale =

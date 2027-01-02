@@ -40,7 +40,7 @@ A ped matching more than one enabled mode receives one ring only. Peds in vehicl
 
 - Outer ring = health.
 - Inner ring = armour.
-- The inner armour ring is always hidden when armour reaches zero; this is mandatory and is not an INI option.
+- The inner armour ring is built into the mod and appears automatically only when a ped has armour; it disappears when armour reaches zero. There is no INI switch to disable or rebuild this behaviour.
 - Both indicators reuse the original `hpbg.png` and `hpfg.png` assets. No replacement artwork is generated.
 - The full `hpbg.png` base is drawn before the value-dependent `hpfg.png` sweep for each meter.
 

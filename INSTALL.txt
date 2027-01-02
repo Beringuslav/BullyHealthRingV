@@ -23,6 +23,6 @@ CONFIGURATION
 - ShowNearbyPeds=1 is enabled by default.
 - ShowTargetedPed=0 and ShowAttackingPeds=0 are disabled by default.
 - EnableWaveEffect=1 enables the animated fill edge; set it to 0 for a static fill.
-- The inner armour ring always disappears when armour reaches zero.
+- The inner armour ring is built in: it appears automatically for NPCs with armour and disappears when their armour reaches zero. No INI option controls it.
 
 This is an experimental diagnostic build. No successful in-game rendering has been confirmed yet.

@@ -200,9 +200,7 @@ MaxHeightDiff=6.0
 FootOffset=0.95
 GroundLift=0.04
 
-ShowArmorRing=1
-; The inner armour ring is always hidden when armour reaches zero.
-; This behaviour is mandatory and cannot be disabled.
+; Inner armour ring appears automatically only for peds with armour.
 ArmorRingRadiusScale=0.70
 )ini";
 
