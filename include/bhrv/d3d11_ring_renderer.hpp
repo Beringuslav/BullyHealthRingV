@@ -37,6 +37,7 @@ namespace bhrv
         void SetLogPath(std::wstring logPath);
         void PublishFrame(std::vector<D3D11RingDrawCommand>&& commands);
         void OnPresent(void* swapChain);
+        void Shutdown() noexcept;
         bool UsesReversedDepth() const noexcept;
 
     private:
