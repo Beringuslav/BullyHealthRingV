@@ -71,9 +71,8 @@ namespace bhrv
             cbuffer DepthParameters : register(b0)
             {
                 uint reversedDepth;
-                uint sampleCount;
                 float depthBias;
-                uint padding;
+                uint2 padding;
             };
             struct PSInput
             {
@@ -224,10 +223,9 @@ namespace bhrv
         }
 
         ComPtr<ID3D11ShaderResourceView> FindMatchingMultisampledDepthSrv(
-            ID3D11DeviceContext* context, UINT targetWidth, UINT targetHeight,
-            UINT targetSamples) noexcept
+            ID3D11DeviceContext* context, UINT targetWidth, UINT targetHeight) noexcept
         {
-            if (!context || targetWidth == 0 || targetHeight == 0 || targetSamples <= 1)
+            if (!context || targetWidth == 0 || targetHeight == 0)
                 return {};
             const auto find = [&](auto getter) -> ComPtr<ID3D11ShaderResourceView>
             {
@@ -251,7 +249,7 @@ namespace bhrv
                     texture->GetDesc(&td);
                     const UINT requiredFlags = D3D11_BIND_DEPTH_STENCIL | D3D11_BIND_SHADER_RESOURCE;
                     if (td.Width != targetWidth || td.Height != targetHeight ||
-                        td.SampleDesc.Count != targetSamples ||
+                        td.SampleDesc.Count <= 1 ||
                         td.Format != DXGI_FORMAT_R32G8X24_TYPELESS ||
                         (td.BindFlags & requiredFlags) != requiredFlags)
                         continue;
@@ -554,7 +552,7 @@ namespace bhrv
         ComPtr<ID3DBlob> occlusionCode;
         errors.Reset();
         hr = D3DCompile(OcclusionPixelShaderSource, sizeof(OcclusionPixelShaderSource) - 1,
-            nullptr, nullptr, nullptr, "PSMain", "ps_4_0",
+            nullptr, nullptr, nullptr, "PSMain", "ps_5_0",
             D3DCOMPILE_ENABLE_STRICTNESS, 0, &occlusionCode, &errors);
         if (FAILED(hr))
         {
@@ -744,12 +742,21 @@ namespace bhrv
             return;
         }
         targetTexture->GetDesc(&targetDesc);
+        static bool loggedPresentTarget = false;
+        if (!loggedPresentTarget)
+        {
+            char line[192]{};
+            sprintf_s(line, "BullyHealthRingV renderer: Present target %ux%u format=%u samples=%u.\\r\\n",
+                targetDesc.Width, targetDesc.Height,
+                static_cast<unsigned>(targetDesc.Format), targetDesc.SampleDesc.Count);
+            DebugMessage(line);
+            loggedPresentTarget = true;
+        }
         ComPtr<ID3D11ShaderResourceView> sceneDepthSrv;
         if (!depthView)
         {
             sceneDepthSrv = FindMatchingMultisampledDepthSrv(
-                m_context.Get(), targetDesc.Width, targetDesc.Height,
-                targetDesc.SampleDesc.Count);
+                m_context.Get(), targetDesc.Width, targetDesc.Height);
             if (!sceneDepthSrv)
             {
                 static unsigned noDepthScanFrames = 0;
@@ -818,6 +825,11 @@ namespace bhrv
         // EQUAL, NEVER, ALWAYS and NOT_EQUAL are not suitable for projected
         // world geometry and can make every ring fragment fail. Preserve the
         // game's normal/reversed comparison only when it is a depth ordering.
+        if (sceneDepthSrv && !comparableDepthFunction)
+        {
+            DebugMessage("BullyHealthRingV renderer: scene depth SRV found, but the active depth convention cannot be validated; skipping frame.\\r\\n");
+            return;
+        }
         const D3D11_COMPARISON_FUNC depthFunction = comparableDepthFunction
             ? observedDepthFunction
             : (reversed ? D3D11_COMPARISON_GREATER_EQUAL
@@ -861,10 +873,10 @@ namespace bhrv
         m_context->PSSetSamplers(0, 1, &sampler);
         if (sceneDepthSrv)
         {
-            struct DepthParameters { UINT reversed; UINT samples; float bias; UINT padding; };
+            struct DepthParameters { UINT reversed; float bias; UINT padding[2]; };
             const DepthParameters parameters{
                 m_reversedDepth.load(std::memory_order_relaxed) ? 1U : 0U,
-                targetDesc.SampleDesc.Count, 0.00025f, 0U };
+                0.00025f, { 0U, 0U } };
             m_context->UpdateSubresource(m_depthParametersBuffer.Get(), 0, nullptr,
                 &parameters, 0, 0);
             ID3D11ShaderResourceView* depthResource = sceneDepthSrv.Get();
