@@ -89,6 +89,7 @@ namespace bhrv
             UINT width{};
             UINT height{};
             UINT sampleCount{};
+            bool loggedSceneDepthCapture{};
         };
 
         ContextHookState g_contextHook;
@@ -114,6 +115,7 @@ namespace bhrv
             g_contextHook.width = 0;
             g_contextHook.height = 0;
             g_contextHook.sampleCount = 0;
+            g_contextHook.loggedSceneDepthCapture = false;
         }
 
         void UninstallContextHook() noexcept
@@ -175,13 +177,20 @@ namespace bhrv
                 targetDesc.SampleDesc.Count != depthDesc.SampleDesc.Count)
                 return;
 
-            std::lock_guard<std::mutex> lock(g_contextHook.mutex);
-            if (context != g_contextHook.context)
-                return;
-            g_contextHook.sceneDepthView = depthView;
-            g_contextHook.width = depthDesc.Width;
-            g_contextHook.height = depthDesc.Height;
-            g_contextHook.sampleCount = depthDesc.SampleDesc.Count;
+            bool firstCapture = false;
+            {
+                std::lock_guard<std::mutex> lock(g_contextHook.mutex);
+                if (context != g_contextHook.context)
+                    return;
+                firstCapture = !g_contextHook.loggedSceneDepthCapture;
+                g_contextHook.loggedSceneDepthCapture = true;
+                g_contextHook.sceneDepthView = depthView;
+                g_contextHook.width = depthDesc.Width;
+                g_contextHook.height = depthDesc.Height;
+                g_contextHook.sampleCount = depthDesc.SampleDesc.Count;
+            }
+            if (firstCapture)
+                DebugMessage("BullyHealthRingV renderer: captured a scene depth view matching the active GTA render target.\\r\\n");
         }
 
         bool InstallContextHook(ID3D11DeviceContext* context)
