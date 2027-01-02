@@ -8,7 +8,7 @@ namespace bhrv
     {
         bool showArmorRing{ true };
         double outerHealthRadius{ 0.7 };
-        double innerArmorRadiusScale{ 0.82 };
+        double innerArmorRadiusScale{ 0.70 };
     };
 
     struct PedMeterValues

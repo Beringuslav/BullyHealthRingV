@@ -7,7 +7,7 @@ using namespace bhrv;
 int main()
 {
     PedRingSettings settings{};
-    assert(settings.innerArmorRadiusScale == 0.82);
+    assert(settings.innerArmorRadiusScale == 0.70);
     assert(ShouldRenderWorldMeters(false));
     assert(!ShouldRenderWorldMeters(true));
 

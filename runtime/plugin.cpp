@@ -200,7 +200,7 @@ GroundLift=0.04
 ShowArmorRing=1
 ; The inner armour ring is always hidden when armour reaches zero.
 ; This behaviour is mandatory and cannot be disabled.
-ArmorRingRadiusScale=0.82
+ArmorRingRadiusScale=0.70
 )ini";
 
     void InitialisePaths()
