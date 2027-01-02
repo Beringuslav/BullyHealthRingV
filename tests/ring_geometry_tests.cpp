@@ -96,37 +96,47 @@ int main()
                                firstWaveOuter.v - 0.5) -
                     (0.5 / static_cast<double>(RingSegments))) < 1e-12);
 
-    // The wave must stay near the fill edge instead of stretching the
-    // entire textured sector. Mid-arc displacement is at most 1/16 of the
-    // corresponding edge displacement because the edge weight is progress^4.
+    // Both visible ends of the filled sector must wave, while the middle
+    // remains almost unchanged because each edge's influence is tapered.
     const double baseSweep = 0.5 * 2.0 * RingPi;
-    double strongestEdgeDelta = 0.0;
+    double strongestStartEdgeDelta = 0.0;
+    double strongestEndEdgeDelta = 0.0;
     double correspondingMidDelta = 0.0;
     for (std::size_t radialIndex = 1; radialIndex <= RingSegments; ++radialIndex)
     {
         const std::size_t row = (radialIndex - 1) * 4 * 6;
-        const auto& edgeVertex = waveHalf.triangleList[row + 3 * 6 + 4];
+        const auto& startVertex = waveHalf.triangleList[row + 3 * 6 + 5];
+        const auto& endVertex = waveHalf.triangleList[row + 3 * 6 + 4];
         const auto& midVertex = waveHalf.triangleList[row + 1 * 6 + 4];
-        const double edgeBase = 0.25 - baseSweep;
+        const double startBase = 0.25;
+        const double endBase = 0.25 - baseSweep;
         const double midBase = 0.25 - baseSweep * 0.5;
-        const double edgeAngle = std::atan2(
-            edgeVertex.position.y - center.y,
-            edgeVertex.position.x - center.x);
+        const double startAngle = std::atan2(
+            startVertex.position.y - center.y,
+            startVertex.position.x - center.x);
+        const double endAngle = std::atan2(
+            endVertex.position.y - center.y,
+            endVertex.position.x - center.x);
         const double midAngle = std::atan2(
             midVertex.position.y - center.y,
             midVertex.position.x - center.x);
-        const double edgeDelta = std::abs(std::remainder(
-            edgeAngle - edgeBase, 2.0 * RingPi));
+        const double startDelta = std::abs(std::remainder(
+            startAngle - startBase, 2.0 * RingPi));
+        const double endDelta = std::abs(std::remainder(
+            endAngle - endBase, 2.0 * RingPi));
         const double midDelta = std::abs(std::remainder(
             midAngle - midBase, 2.0 * RingPi));
-        if (edgeDelta > strongestEdgeDelta)
+        strongestStartEdgeDelta = (std::max)(strongestStartEdgeDelta, startDelta);
+        if (endDelta > strongestEndEdgeDelta)
         {
-            strongestEdgeDelta = edgeDelta;
+            strongestEndEdgeDelta = endDelta;
             correspondingMidDelta = midDelta;
         }
     }
-    assert(strongestEdgeDelta > 1.0e-5);
-    assert(correspondingMidDelta < strongestEdgeDelta * 0.08);
+    assert(strongestStartEdgeDelta > 1.0e-5);
+    assert(strongestEndEdgeDelta > 1.0e-5);
+    assert(correspondingMidDelta <
+        (std::max)(strongestStartEdgeDelta, strongestEndEdgeDelta) * 0.14);
 
     // The travelling wave changes only geometry; both radial and angular
     // source-texture coordinates remain stable at every animation time.

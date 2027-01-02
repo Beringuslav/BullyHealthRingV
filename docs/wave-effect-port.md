@@ -24,8 +24,8 @@ The port retains the GTa4StyleRadar two-sine travelling wave parameters:
 - 48 subdivisions per meter.
 - Empty meters produce no foreground geometry; full meters remain fully filled without an animated edge.
 
-GTa4StyleRadar's source edge varies across a planar 120-degree sector. BullyHealthRingV instead varies the angular end of a full circular sweep across the ring's radial coordinate. This preserves the same travelling two-sine profile while matching the 360-degree ground-ring geometry. The health and armour rings use separate phase offsets so they do not move in lockstep.
+GTa4StyleRadar's source edge varies across a planar 120-degree sector. BullyHealthRingV maps the travelling two-sine profile onto both visible ends of the circular foreground sector, varying each end across the ring's radial coordinate. The two ends use opposing phase offsets so both receive a distinct animated contour. Their displacement is tapered independently toward the middle of the filled sector; the original circular UV mapping and the bulk of the textured fill therefore remain stable.
 
 ## Rendering representation
 
-A static fill remains a center-based triangle fan. A waved fill is emitted as a 48-step triangle list because its terminal angle changes with radius. UV coordinates continue to map to the original circular texture, and each generated vertex retains the requested tint. The renderer must submit the correct topology; the geometry helper alone does not mean the runtime renderer is implemented.
+A static fill remains a center-based triangle fan. A waved fill is emitted as a 48-step triangle list because both boundary angles change with radius. UV coordinates continue to map to the original circular texture, and each generated vertex retains the requested tint. The renderer must submit the correct topology; the geometry helper alone does not mean the runtime renderer is implemented.

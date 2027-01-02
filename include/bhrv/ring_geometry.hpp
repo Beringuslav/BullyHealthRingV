@@ -160,23 +160,23 @@ namespace bhrv
             std::clamp(waveAmplitudeScale, 0.0, 1.0);
         const double baseSweep = fraction * twoPi;
 
-        const auto endAngleAt = [&](double radialFraction) noexcept
+        const auto waveOffsetAt = [&](double radialFraction,
+            double edgePhaseOffset) noexcept
         {
             const double primaryPhase =
                 radialFraction * twoPi * primaryFrequency -
-                elapsedSeconds * primarySpeed + phaseOffset;
+                elapsedSeconds * primarySpeed + edgePhaseOffset;
             const double secondaryPhase =
                 radialFraction * twoPi * secondaryFrequency +
-                elapsedSeconds * secondarySpeed + phaseOffset * 0.7;
+                elapsedSeconds * secondarySpeed + edgePhaseOffset * 0.7;
             const double wave =
                 std::sin(primaryPhase) +
                 std::sin(secondaryPhase) * secondaryAmplitude;
-            return cameraAngle - baseSweep + (wave * amplitude / radius);
+            return wave * amplitude / radius;
         };
 
         constexpr std::size_t waveAngularSegments = 4;
         mesh.triangleList.reserve(RingSegments * waveAngularSegments * 6);
-        const double baseEndAngle = cameraAngle - baseSweep;
 
         for (std::size_t radialIndex = 0; radialIndex < RingSegments; ++radialIndex)
         {
@@ -186,24 +186,36 @@ namespace bhrv
                 static_cast<double>(radialIndex + 1) / static_cast<double>(RingSegments);
             const double r0 = radius * radialFraction0;
             const double r1 = radius * radialFraction1;
-            const double waveOffset0 = endAngleAt(radialFraction0) - baseEndAngle;
-            const double waveOffset1 = endAngleAt(radialFraction1) - baseEndAngle;
+            // Animate both visible ends of the foreground sector. The start
+            // edge uses an opposing phase so it has its own travelling contour.
+            const double startWaveOffset0 =
+                waveOffsetAt(radialFraction0, phaseOffset + RingPi);
+            const double startWaveOffset1 =
+                waveOffsetAt(radialFraction1, phaseOffset + RingPi);
+            const double endWaveOffset0 =
+                waveOffsetAt(radialFraction0, phaseOffset);
+            const double endWaveOffset1 =
+                waveOffsetAt(radialFraction1, phaseOffset);
 
-            // Subdivide the filled arc as well as its radial width. Applying
-            // the wave to the whole sector makes every texture row stretch
-            // or compress as health/armour falls. Taper the displacement
-            // toward the fill edge so the body of the textured ring keeps
-            // its original circular mapping and only the edge becomes wavy.
+            // Subdivide the filled arc as well as its radial width. Keep the
+            // original circular UV mapping and taper each edge's displacement
+            // independently, so the interior of the textured sector stays
+            // stable while both visible ends receive the animated contour.
             const auto makeVertex = [&](double vertexRadius,
                 double radialFraction, double angularProgress,
-                double waveOffset) noexcept
+                double startWaveOffset, double endWaveOffset) noexcept
             {
                 const double textureAngle =
                     cameraAngle - baseSweep * angularProgress;
-                const double edgeWeight = angularProgress * angularProgress *
+                const double fromStart = 1.0 - angularProgress;
+                const double startEdgeWeight = fromStart * fromStart *
+                    fromStart * fromStart;
+                const double endEdgeWeight = angularProgress * angularProgress *
                     angularProgress * angularProgress;
                 const double positionAngle =
-                    textureAngle + waveOffset * edgeWeight;
+                    textureAngle +
+                    startWaveOffset * startEdgeWeight +
+                    endWaveOffset * endEdgeWeight;
                 return MakeRingVertexWithTextureAngle(
                     center, vertexRadius, positionAngle, textureAngle,
                     cameraAngle, tint, radialFraction);
@@ -220,13 +232,17 @@ namespace bhrv
                     static_cast<double>(waveAngularSegments);
 
                 const RingVertex innerStart = makeVertex(
-                    r0, radialFraction0, angular0, waveOffset0);
+                    r0, radialFraction0, angular0,
+                    startWaveOffset0, endWaveOffset0);
                 const RingVertex innerEnd = makeVertex(
-                    r0, radialFraction0, angular1, waveOffset0);
+                    r0, radialFraction0, angular1,
+                    startWaveOffset0, endWaveOffset0);
                 const RingVertex outerEnd = makeVertex(
-                    r1, radialFraction1, angular1, waveOffset1);
+                    r1, radialFraction1, angular1,
+                    startWaveOffset1, endWaveOffset1);
                 const RingVertex outerStart = makeVertex(
-                    r1, radialFraction1, angular0, waveOffset1);
+                    r1, radialFraction1, angular0,
+                    startWaveOffset1, endWaveOffset1);
 
                 mesh.triangleList.push_back(innerStart);
                 mesh.triangleList.push_back(innerEnd);
