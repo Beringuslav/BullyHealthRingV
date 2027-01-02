@@ -64,48 +64,6 @@ namespace bhrv
             }
         )";
 
-        constexpr char OcclusionPixelShaderSource[] = R"(
-            Texture2D ringTexture : register(t0);
-            Texture2DMS<float> sceneDepth : register(t1);
-            SamplerState ringSampler : register(s0);
-            cbuffer DepthParameters : register(b0)
-            {
-                uint reversedDepth;
-                float depthBias;
-                uint2 padding;
-            };
-            struct PSInput
-            {
-                float4 position : SV_POSITION;
-                float2 uv : TEXCOORD0;
-                float4 color : COLOR0;
-            };
-            float4 PSMain(PSInput input) : SV_TARGET
-            {
-                uint width, height, samples;
-                sceneDepth.GetDimensions(width, height, samples);
-                uint2 pixel = uint2(input.position.xy);
-                if (pixel.x >= width || pixel.y >= height || samples == 0)
-                    discard;
-                float sceneDepthValue = reversedDepth != 0 ? 0.0 : 1.0;
-                [loop]
-                for (uint sampleIndex = 0; sampleIndex < samples; ++sampleIndex)
-                {
-                    const float value = sceneDepth.Load(pixel, sampleIndex);
-                    sceneDepthValue = reversedDepth != 0
-                        ? max(sceneDepthValue, value)
-                        : min(sceneDepthValue, value);
-                }
-                const float ringDepth = input.position.z;
-                const bool visible = reversedDepth != 0
-                    ? ringDepth + depthBias >= sceneDepthValue
-                    : ringDepth <= sceneDepthValue + depthBias;
-                if (!visible)
-                    discard;
-                return ringTexture.Sample(ringSampler, input.uv) * input.color;
-            }
-        )";
-
         std::mutex g_logMutex;
         std::unordered_set<std::string> g_loggedMessages;
         std::wstring g_logPath;
@@ -154,160 +112,6 @@ namespace bhrv
             DebugMessage(line);
         }
 
-        template <typename Getter>
-        void ScanBoundShaderResources(
-            ID3D11DeviceContext* context,
-            const char* stage,
-            UINT targetWidth,
-            UINT targetHeight,
-            Getter getter,
-            unsigned& candidateCount) noexcept
-        {
-            ID3D11ShaderResourceView* rawViews[D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT]{};
-            getter(0, D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT, rawViews);
-
-            for (UINT slot = 0; slot < D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT; ++slot)
-            {
-                ComPtr<ID3D11ShaderResourceView> view;
-                view.Attach(rawViews[slot]);
-                if (!view)
-                    continue;
-
-                D3D11_SHADER_RESOURCE_VIEW_DESC viewDesc{};
-                view->GetDesc(&viewDesc);
-
-                ComPtr<ID3D11Resource> resource;
-                view->GetResource(&resource);
-                ComPtr<ID3D11Texture2D> texture;
-                if (!resource || FAILED(resource.As(&texture)))
-                    continue;
-
-                D3D11_TEXTURE2D_DESC textureDesc{};
-                texture->GetDesc(&textureDesc);
-
-                const bool depthFormat =
-                    viewDesc.Format == DXGI_FORMAT_R24_UNORM_X8_TYPELESS ||
-                    viewDesc.Format == DXGI_FORMAT_R32_FLOAT ||
-                    viewDesc.Format == DXGI_FORMAT_R32_FLOAT_X8X24_TYPELESS ||
-                    viewDesc.Format == DXGI_FORMAT_R16_UNORM ||
-                    viewDesc.Format == DXGI_FORMAT_R16_FLOAT ||
-                    viewDesc.Format == DXGI_FORMAT_R32_TYPELESS ||
-                    viewDesc.Format == DXGI_FORMAT_R24G8_TYPELESS ||
-                    viewDesc.Format == DXGI_FORMAT_R32G8X24_TYPELESS;
-                const bool depthBindable =
-                    (textureDesc.BindFlags & D3D11_BIND_DEPTH_STENCIL) != 0;
-                const bool matchingSize =
-                    (textureDesc.Width == targetWidth && textureDesc.Height == targetHeight) ||
-                    (textureDesc.Width * 2 == targetWidth && textureDesc.Height * 2 == targetHeight) ||
-                    (textureDesc.Width * 4 == targetWidth && textureDesc.Height * 4 == targetHeight);
-
-                if (!depthFormat && !depthBindable &&
-                    !(matchingSize && (viewDesc.Format == DXGI_FORMAT_R32_FLOAT ||
-                                       viewDesc.Format == DXGI_FORMAT_R16_FLOAT)))
-                    continue;
-
-                ++candidateCount;
-                if (candidateCount <= 16)
-                {
-                    char line[320]{};
-                    sprintf_s(line,
-                        "BullyHealthRingV renderer: depth SRV candidate stage=%s slot=%u resource=%p viewFormat=%u resourceFormat=%u size=%ux%u samples=%u bindFlags=0x%X.\\r\\n",
-                        stage, slot, texture.Get(),
-                        static_cast<unsigned>(viewDesc.Format),
-                        static_cast<unsigned>(textureDesc.Format),
-                        textureDesc.Width, textureDesc.Height,
-                        textureDesc.SampleDesc.Count, textureDesc.BindFlags);
-                    DebugStatsMessage(line);
-                }
-            }
-        }
-
-        ComPtr<ID3D11ShaderResourceView> FindMatchingMultisampledDepthSrv(
-            ID3D11DeviceContext* context, UINT targetWidth, UINT targetHeight) noexcept
-        {
-            if (!context || targetWidth == 0 || targetHeight == 0)
-                return {};
-            const auto find = [&](auto getter) -> ComPtr<ID3D11ShaderResourceView>
-            {
-                ID3D11ShaderResourceView* rawViews[D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT]{};
-                getter(0, D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT, rawViews);
-                for (UINT slot = 0; slot < D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT; ++slot)
-                {
-                    ComPtr<ID3D11ShaderResourceView> view;
-                    view.Attach(rawViews[slot]);
-                    if (!view) continue;
-                    D3D11_SHADER_RESOURCE_VIEW_DESC vd{};
-                    view->GetDesc(&vd);
-                    if (vd.ViewDimension != D3D11_SRV_DIMENSION_TEXTURE2DMS ||
-                        vd.Format != DXGI_FORMAT_R32_FLOAT_X8X24_TYPELESS)
-                        continue;
-                    ComPtr<ID3D11Resource> resource;
-                    view->GetResource(&resource);
-                    ComPtr<ID3D11Texture2D> texture;
-                    if (!resource || FAILED(resource.As(&texture))) continue;
-                    D3D11_TEXTURE2D_DESC td{};
-                    texture->GetDesc(&td);
-                    const UINT requiredFlags = D3D11_BIND_DEPTH_STENCIL | D3D11_BIND_SHADER_RESOURCE;
-                    if (td.Width != targetWidth || td.Height != targetHeight ||
-                        td.SampleDesc.Count <= 1 ||
-                        td.Format != DXGI_FORMAT_R32G8X24_TYPELESS ||
-                        (td.BindFlags & requiredFlags) != requiredFlags)
-                        continue;
-                    char line[256]{};
-                    sprintf_s(line, "BullyHealthRingV renderer: validated matching MSAA scene-depth SRV %ux%u samples=%u stage candidate slot=%u.\\r\\n",
-                        td.Width, td.Height, td.SampleDesc.Count, slot);
-                    DebugMessage(line);
-                    return view;
-                }
-                return {};
-            };
-            ComPtr<ID3D11ShaderResourceView> result;
-            result = find([&](UINT first, UINT count, ID3D11ShaderResourceView** views)
-                { context->PSGetShaderResources(first, count, views); });
-            if (result) return result;
-            result = find([&](UINT first, UINT count, ID3D11ShaderResourceView** views)
-                { context->VSGetShaderResources(first, count, views); });
-            if (result) return result;
-            result = find([&](UINT first, UINT count, ID3D11ShaderResourceView** views)
-                { context->CSGetShaderResources(first, count, views); });
-            return result;
-        }
-
-        void DiagnoseBoundDepthShaderResources(
-            ID3D11DeviceContext* context,
-            UINT targetWidth,
-            UINT targetHeight) noexcept
-        {
-            if (!context)
-                return;
-
-            unsigned candidates = 0;
-            ScanBoundShaderResources(context, "VS", targetWidth, targetHeight,
-                [context](UINT first, UINT count, ID3D11ShaderResourceView** views)
-                { context->VSGetShaderResources(first, count, views); }, candidates);
-            ScanBoundShaderResources(context, "PS", targetWidth, targetHeight,
-                [context](UINT first, UINT count, ID3D11ShaderResourceView** views)
-                { context->PSGetShaderResources(first, count, views); }, candidates);
-            ScanBoundShaderResources(context, "GS", targetWidth, targetHeight,
-                [context](UINT first, UINT count, ID3D11ShaderResourceView** views)
-                { context->GSGetShaderResources(first, count, views); }, candidates);
-            ScanBoundShaderResources(context, "HS", targetWidth, targetHeight,
-                [context](UINT first, UINT count, ID3D11ShaderResourceView** views)
-                { context->HSGetShaderResources(first, count, views); }, candidates);
-            ScanBoundShaderResources(context, "DS", targetWidth, targetHeight,
-                [context](UINT first, UINT count, ID3D11ShaderResourceView** views)
-                { context->DSGetShaderResources(first, count, views); }, candidates);
-            ScanBoundShaderResources(context, "CS", targetWidth, targetHeight,
-                [context](UINT first, UINT count, ID3D11ShaderResourceView** views)
-                { context->CSGetShaderResources(first, count, views); }, candidates);
-
-            char summary[192]{};
-            sprintf_s(summary,
-                "BullyHealthRingV renderer: bound shader-resource depth scan found %u candidate texture(s).\\r\\n",
-                candidates);
-            DebugStatsMessage(summary);
-        }
-
         class PipelineStateGuard
         {
         public:
@@ -332,8 +136,6 @@ namespace bhrv
                 context->HSGetShader(m_hs.GetAddressOf(), nullptr, nullptr);
                 context->DSGetShader(m_ds.GetAddressOf(), nullptr, nullptr);
                 context->PSGetShaderResources(0, 1, m_srv.GetAddressOf());
-                context->PSGetShaderResources(1, 1, m_depthSrv.GetAddressOf());
-                context->PSGetConstantBuffers(0, 1, m_depthParameters.GetAddressOf());
                 context->PSGetSamplers(0, 1, m_sampler.GetAddressOf());
                 context->OMGetBlendState(m_blend.GetAddressOf(), m_blendFactor, &m_sampleMask);
                 context->OMGetDepthStencilState(m_depth.GetAddressOf(), &m_stencilRef);
@@ -364,10 +166,6 @@ namespace bhrv
                 m_context->DSSetShader(m_ds.Get(), nullptr, 0);
                 ID3D11ShaderResourceView* srv = m_srv.Get();
                 m_context->PSSetShaderResources(0, 1, &srv);
-                ID3D11ShaderResourceView* depthSrv = m_depthSrv.Get();
-                m_context->PSSetShaderResources(1, 1, &depthSrv);
-                ID3D11Buffer* depthParameters = m_depthParameters.Get();
-                m_context->PSSetConstantBuffers(0, 1, &depthParameters);
                 ID3D11SamplerState* sampler = m_sampler.Get();
                 m_context->PSSetSamplers(0, 1, &sampler);
                 m_context->OMSetBlendState(m_blend.Get(), m_blendFactor, m_sampleMask);
@@ -394,8 +192,6 @@ namespace bhrv
             ComPtr<ID3D11HullShader> m_hs;
             ComPtr<ID3D11DomainShader> m_ds;
             ComPtr<ID3D11ShaderResourceView> m_srv;
-            ComPtr<ID3D11ShaderResourceView> m_depthSrv;
-            ComPtr<ID3D11Buffer> m_depthParameters;
             ComPtr<ID3D11SamplerState> m_sampler;
             ComPtr<ID3D11BlendState> m_blend;
             ComPtr<ID3D11DepthStencilState> m_depth;
@@ -435,6 +231,14 @@ namespace bhrv
     bool D3D11RingRenderer::UsesReversedDepth() const noexcept
     {
         return m_reversedDepth.load(std::memory_order_relaxed);
+    }
+
+    void D3D11RingRenderer::Shutdown() noexcept
+    {
+        std::lock_guard<std::mutex> lock(m_frameMutex);
+        m_pendingFrame.clear();
+        m_currentFrame.clear();
+        m_hasPendingFrame = false;
     }
 
     bool D3D11RingRenderer::CreateTextureFromPng(
@@ -548,27 +352,6 @@ namespace bhrv
             pixelCode->GetBufferSize(), nullptr, &m_pixelShader);
         if (FAILED(hr))
             return false;
-
-        ComPtr<ID3DBlob> occlusionCode;
-        errors.Reset();
-        hr = D3DCompile(OcclusionPixelShaderSource, sizeof(OcclusionPixelShaderSource) - 1,
-            nullptr, nullptr, nullptr, "PSMain", "ps_5_0",
-            D3DCOMPILE_ENABLE_STRICTNESS, 0, &occlusionCode, &errors);
-        if (FAILED(hr))
-        {
-            if (errors) DebugMessage(static_cast<const char*>(errors->GetBufferPointer()));
-            return false;
-        }
-        hr = m_device->CreatePixelShader(occlusionCode->GetBufferPointer(),
-            occlusionCode->GetBufferSize(), nullptr, &m_occlusionPixelShader);
-        if (FAILED(hr)) return false;
-
-        D3D11_BUFFER_DESC depthParametersDesc{};
-        depthParametersDesc.ByteWidth = 16;
-        depthParametersDesc.Usage = D3D11_USAGE_DEFAULT;
-        depthParametersDesc.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
-        hr = m_device->CreateBuffer(&depthParametersDesc, nullptr, &m_depthParametersBuffer);
-        if (FAILED(hr)) return false;
 
         const D3D11_INPUT_ELEMENT_DESC elements[] = {
             { "POSITION", 0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, 0,
@@ -693,14 +476,6 @@ namespace bhrv
         return true;
     }
 
-    void D3D11RingRenderer::Shutdown() noexcept
-    {
-        std::lock_guard<std::mutex> lock(m_frameMutex);
-        m_pendingFrame.clear();
-        m_currentFrame.clear();
-        m_hasPendingFrame = false;
-    }
-
     void D3D11RingRenderer::OnPresent(void* swapChain)
     {
         auto* chain = static_cast<IDXGISwapChain*>(swapChain);
@@ -732,6 +507,15 @@ namespace bhrv
             DebugMessage("BullyHealthRingV renderer: no D3D11 render target was bound at Present.\\r\\n");
             return;
         }
+        if (!depthView)
+        {
+            // Keep drawing when the game has already unbound its depth buffer.
+            // D3D11 will then render the projected world rings without scene
+            // occlusion, so they may appear through nearby objects. This is
+            // preferable to silently suppressing every ring at Present.
+            DebugMessage("BullyHealthRingV renderer: no D3D11 depth buffer was bound at Present; depth testing explicitly disabled for fallback drawing.\\r\\n");
+        }
+
         D3D11_TEXTURE2D_DESC targetDesc{};
         ComPtr<ID3D11Resource> targetResource;
         renderTarget->GetResource(&targetResource);
@@ -742,30 +526,6 @@ namespace bhrv
             return;
         }
         targetTexture->GetDesc(&targetDesc);
-        static bool loggedPresentTarget = false;
-        if (!loggedPresentTarget)
-        {
-            char line[192]{};
-            sprintf_s(line, "BullyHealthRingV renderer: Present target %ux%u format=%u samples=%u.\\r\\n",
-                targetDesc.Width, targetDesc.Height,
-                static_cast<unsigned>(targetDesc.Format), targetDesc.SampleDesc.Count);
-            DebugMessage(line);
-            loggedPresentTarget = true;
-        }
-        ComPtr<ID3D11ShaderResourceView> sceneDepthSrv;
-        if (!depthView)
-        {
-            sceneDepthSrv = FindMatchingMultisampledDepthSrv(
-                m_context.Get(), targetDesc.Width, targetDesc.Height);
-            if (!sceneDepthSrv)
-            {
-                static unsigned noDepthScanFrames = 0;
-                if ((noDepthScanFrames++ % 300) == 0)
-                    DiagnoseBoundDepthShaderResources(m_context.Get(), targetDesc.Width, targetDesc.Height);
-                DebugMessage("BullyHealthRingV renderer: no matching validated scene depth SRV is available; skipping frame.\\r\\n");
-                return;
-            }
-        }
         const bool supportedFormat =
             targetDesc.Format == DXGI_FORMAT_R8G8B8A8_UNORM ||
             targetDesc.Format == DXGI_FORMAT_B8G8R8A8_UNORM ||
@@ -825,11 +585,6 @@ namespace bhrv
         // EQUAL, NEVER, ALWAYS and NOT_EQUAL are not suitable for projected
         // world geometry and can make every ring fragment fail. Preserve the
         // game's normal/reversed comparison only when it is a depth ordering.
-        if (sceneDepthSrv && !comparableDepthFunction)
-        {
-            DebugMessage("BullyHealthRingV renderer: scene depth SRV found, but the active depth convention cannot be validated; skipping frame.\\r\\n");
-            return;
-        }
         const D3D11_COMPARISON_FUNC depthFunction = comparableDepthFunction
             ? observedDepthFunction
             : (reversed ? D3D11_COMPARISON_GREATER_EQUAL
@@ -842,8 +597,9 @@ namespace bhrv
             m_depthEnabled != depthEnabled)
         {
             D3D11_DEPTH_STENCIL_DESC depthDesc{};
-            // The pass is only allowed to run with a valid scene depth view.
-            depthDesc.DepthEnable = depthView != nullptr;
+            // GTA may unbind the depth-stencil view before Present. In that
+            // case explicitly disable depth testing for the fallback pass.
+            depthDesc.DepthEnable = depthEnabled ? TRUE : FALSE;
             depthDesc.DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ZERO;
             depthDesc.DepthFunc = depthFunction;
             const HRESULT hr = m_device->CreateDepthStencilState(
@@ -862,7 +618,7 @@ namespace bhrv
         m_context->IASetInputLayout(m_inputLayout.Get());
         m_context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
         m_context->VSSetShader(m_vertexShader.Get(), nullptr, 0);
-        m_context->PSSetShader(sceneDepthSrv ? m_occlusionPixelShader.Get() : m_pixelShader.Get(), nullptr, 0);
+        m_context->PSSetShader(m_pixelShader.Get(), nullptr, 0);
         m_context->GSSetShader(nullptr, nullptr, 0);
         m_context->HSSetShader(nullptr, nullptr, 0);
         m_context->DSSetShader(nullptr, nullptr, 0);
@@ -871,19 +627,6 @@ namespace bhrv
         m_context->RSSetState(m_rasterizerState.Get());
         ID3D11SamplerState* sampler = m_sampler.Get();
         m_context->PSSetSamplers(0, 1, &sampler);
-        if (sceneDepthSrv)
-        {
-            struct DepthParameters { UINT reversed; float bias; UINT padding[2]; };
-            const DepthParameters parameters{
-                m_reversedDepth.load(std::memory_order_relaxed) ? 1U : 0U,
-                0.00025f, { 0U, 0U } };
-            m_context->UpdateSubresource(m_depthParametersBuffer.Get(), 0, nullptr,
-                &parameters, 0, 0);
-            ID3D11ShaderResourceView* depthResource = sceneDepthSrv.Get();
-            m_context->PSSetShaderResources(1, 1, &depthResource);
-            ID3D11Buffer* depthBuffer = m_depthParametersBuffer.Get();
-            m_context->PSSetConstantBuffers(0, 1, &depthBuffer);
-        }
 
         // Bind the exact target and viewport selected for this Present pass.
         // The guard restores every output target and rasterizer rectangle after drawing.
