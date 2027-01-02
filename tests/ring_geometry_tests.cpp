@@ -99,10 +99,8 @@ int main()
     for (std::size_t radialIndex = 1; radialIndex <= RingSegments; ++radialIndex)
     {
         const std::size_t row = (radialIndex - 1) * 4 * 6;
-        const auto& edgeVertex = waveHalf.triangleList[row + 4 * 6 - 4];
-        const auto& midVertex = waveHalf.triangleList[row + 1 * 6 + 2];
-        const double radialFraction =
-            static_cast<double>(radialIndex) / static_cast<double>(RingSegments);
+        const auto& edgeVertex = waveHalf.triangleList[row + 3 * 6 + 4];
+        const auto& midVertex = waveHalf.triangleList[row + 1 * 6 + 4];
         const double edgeBase = -baseSweep;
         const double midBase = -baseSweep * 0.5;
         const double edgeAngle = std::atan2(
