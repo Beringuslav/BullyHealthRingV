@@ -12,7 +12,6 @@
 #include <cstring>
 #include <limits>
 #include <mutex>
-#include <memory>
 #include <string>
 #include <unordered_set>
 #include <vector>
@@ -68,182 +67,6 @@ namespace bhrv
         std::mutex g_logMutex;
         std::unordered_set<std::string> g_loggedMessages;
         std::wstring g_logPath;
-
-        // GTA releases its scene depth view before Script Hook V's Present
-        // callback. Track matching output-merger bindings while the game
-        // renders, then reuse the scene DSV for this final world-space pass.
-        using OMSetRenderTargetsFn = void(STDMETHODCALLTYPE*)(
-            ID3D11DeviceContext*, UINT, ID3D11RenderTargetView* const*,
-            ID3D11DepthStencilView*);
-        constexpr std::size_t OmSetRenderTargetsVtableIndex = 33;
-        constexpr std::size_t DeviceContextVtableSize = 115;
-
-        struct ContextHookState
-        {
-            std::mutex mutex;
-            ID3D11DeviceContext* context{};
-            void** originalVtable{};
-            std::unique_ptr<void*[]> hookedVtable;
-            OMSetRenderTargetsFn originalOmSetRenderTargets{};
-            ComPtr<ID3D11DepthStencilView> sceneDepthView;
-            UINT width{};
-            UINT height{};
-            UINT sampleCount{};
-            bool loggedSceneDepthCapture{};
-        };
-
-        ContextHookState g_contextHook;
-
-        void DebugMessage(const char* message) noexcept;
-
-        void RestoreContextHookLocked() noexcept
-        {
-            if (g_contextHook.context && g_contextHook.hookedVtable)
-            {
-                auto** objectVtable =
-                    reinterpret_cast<void***>(g_contextHook.context);
-                if (objectVtable &&
-                    *objectVtable == g_contextHook.hookedVtable.get())
-                    *objectVtable = g_contextHook.originalVtable;
-            }
-
-            g_contextHook.sceneDepthView.Reset();
-            g_contextHook.context = nullptr;
-            g_contextHook.originalVtable = nullptr;
-            g_contextHook.originalOmSetRenderTargets = nullptr;
-            g_contextHook.hookedVtable.reset();
-            g_contextHook.width = 0;
-            g_contextHook.height = 0;
-            g_contextHook.sampleCount = 0;
-            g_contextHook.loggedSceneDepthCapture = false;
-        }
-
-        void UninstallContextHook() noexcept
-        {
-            std::lock_guard<std::mutex> lock(g_contextHook.mutex);
-            RestoreContextHookLocked();
-        }
-
-        void STDMETHODCALLTYPE HookOmSetRenderTargets(
-            ID3D11DeviceContext* context,
-            UINT renderTargetCount,
-            ID3D11RenderTargetView* const* renderTargets,
-            ID3D11DepthStencilView* depthView)
-        {
-            OMSetRenderTargetsFn original{};
-            {
-                std::lock_guard<std::mutex> lock(g_contextHook.mutex);
-                if (context == g_contextHook.context)
-                    original = g_contextHook.originalOmSetRenderTargets;
-                else
-                {
-                    // Shutdown/device replacement restores the original
-                    // vtable while holding this same lock. If this callback
-                    // was already entered, the object's current table is now
-                    // safe to use as the original dispatch target.
-                    auto** objectVtable = reinterpret_cast<void***>(context);
-                    if (objectVtable && *objectVtable)
-                        original = reinterpret_cast<OMSetRenderTargetsFn>(
-                            (*objectVtable)[OmSetRenderTargetsVtableIndex]);
-                }
-            }
-            if (original)
-                original(context, renderTargetCount, renderTargets, depthView);
-            else
-                return;
-
-            if (!depthView || renderTargetCount == 0 || !renderTargets ||
-                !renderTargets[0])
-                return;
-
-            ComPtr<ID3D11Resource> targetResource;
-            ComPtr<ID3D11Resource> depthResource;
-            renderTargets[0]->GetResource(&targetResource);
-            depthView->GetResource(&depthResource);
-            ComPtr<ID3D11Texture2D> targetTexture;
-            ComPtr<ID3D11Texture2D> depthTexture;
-            if (!targetResource || !depthResource ||
-                FAILED(targetResource.As(&targetTexture)) ||
-                FAILED(depthResource.As(&depthTexture)))
-                return;
-
-            D3D11_TEXTURE2D_DESC targetDesc{};
-            D3D11_TEXTURE2D_DESC depthDesc{};
-            targetTexture->GetDesc(&targetDesc);
-            depthTexture->GetDesc(&depthDesc);
-            if (targetDesc.Width == 0 || targetDesc.Height == 0 ||
-                targetDesc.Width != depthDesc.Width ||
-                targetDesc.Height != depthDesc.Height ||
-                targetDesc.SampleDesc.Count != depthDesc.SampleDesc.Count)
-                return;
-
-            bool firstCapture = false;
-            {
-                std::lock_guard<std::mutex> lock(g_contextHook.mutex);
-                if (context != g_contextHook.context)
-                    return;
-                firstCapture = !g_contextHook.loggedSceneDepthCapture;
-                g_contextHook.loggedSceneDepthCapture = true;
-                g_contextHook.sceneDepthView = depthView;
-                g_contextHook.width = depthDesc.Width;
-                g_contextHook.height = depthDesc.Height;
-                g_contextHook.sampleCount = depthDesc.SampleDesc.Count;
-            }
-            if (firstCapture)
-                DebugMessage("BullyHealthRingV renderer: captured a scene depth view matching the active GTA render target.\\r\\n");
-        }
-
-        bool InstallContextHook(ID3D11DeviceContext* context)
-        {
-            if (!context)
-                return false;
-
-            std::lock_guard<std::mutex> lock(g_contextHook.mutex);
-            if (g_contextHook.context == context && g_contextHook.hookedVtable)
-                return true;
-
-            // The renderer uninstalls the previous hook before releasing its
-            // old immediate context. Keep the defensive restore here too.
-            RestoreContextHookLocked();
-
-            auto** objectVtable = reinterpret_cast<void***>(context);
-            void** originalVtable = objectVtable ? *objectVtable : nullptr;
-            if (!originalVtable)
-                return false;
-
-            auto hookedVtable =
-                std::make_unique<void*[]>(DeviceContextVtableSize);
-            std::copy_n(originalVtable, DeviceContextVtableSize,
-                hookedVtable.get());
-            const auto original =
-                reinterpret_cast<OMSetRenderTargetsFn>(
-                    originalVtable[OmSetRenderTargetsVtableIndex]);
-            if (!original)
-                return false;
-
-            hookedVtable[OmSetRenderTargetsVtableIndex] =
-                reinterpret_cast<void*>(&HookOmSetRenderTargets);
-            g_contextHook.context = context;
-            g_contextHook.originalVtable = originalVtable;
-            g_contextHook.originalOmSetRenderTargets = original;
-            g_contextHook.hookedVtable = std::move(hookedVtable);
-            *objectVtable = g_contextHook.hookedVtable.get();
-            DebugMessage("BullyHealthRingV renderer: installed D3D11 scene-depth tracking hook.\\r\\n");
-            return true;
-        }
-
-        ComPtr<ID3D11DepthStencilView> GetTrackedDepthView(
-            UINT width, UINT height, UINT sampleCount)
-        {
-            std::lock_guard<std::mutex> lock(g_contextHook.mutex);
-            if (!g_contextHook.sceneDepthView ||
-                g_contextHook.width != width ||
-                g_contextHook.height != height ||
-                g_contextHook.sampleCount != sampleCount)
-                return {};
-            return g_contextHook.sceneDepthView;
-        }
-
 
         void DebugMessage(const char* message) noexcept
         {
@@ -609,15 +432,9 @@ namespace bhrv
         if (m_device.Get() == device.Get() && m_resourcesReady.load(std::memory_order_relaxed))
             return true;
 
-        // Restore the old context's vtable before releasing our last COM
-        // reference; otherwise a device reset could leave a dangling shadow
-        // vtable installed on a context still owned by the game.
-        UninstallContextHook();
         m_device = std::move(device);
         m_context.Reset();
         m_device->GetImmediateContext(&m_context);
-        if (!InstallContextHook(m_context.Get()))
-            DebugMessage("BullyHealthRingV renderer: unable to install D3D11 scene-depth tracking hook.\\r\\n");
 
         std::wstring backgroundPath;
         std::wstring foregroundPath;
@@ -653,9 +470,6 @@ namespace bhrv
 
     void D3D11RingRenderer::Shutdown() noexcept
     {
-        // Called before the ASI is unloaded so no game-owned D3D context keeps
-        // a vtable entry pointing into an unloaded module.
-        UninstallContextHook();
         std::lock_guard<std::mutex> lock(m_frameMutex);
         m_pendingFrame.clear();
         m_currentFrame.clear();
@@ -705,15 +519,9 @@ namespace bhrv
         targetTexture->GetDesc(&targetDesc);
         if (!depthView)
         {
-            depthView = GetTrackedDepthView(
-                targetDesc.Width, targetDesc.Height,
-                targetDesc.SampleDesc.Count);
-            if (depthView)
-                DebugMessage("BullyHealthRingV renderer: recovered matching scene depth view tracked during GTA V rendering.\\r\\n");
-        }
-        if (!depthView)
-        {
-            DebugMessage("BullyHealthRingV renderer: no matching scene depth view is available; skipping frame to avoid drawing through characters.\\r\\n");
+            // Present may run after GTA has unbound its scene depth buffer.
+            // Never draw world-space rings without valid scene occlusion.
+            DebugMessage("BullyHealthRingV renderer: no scene depth buffer is bound at Present; skipping frame to avoid drawing through characters.\\r\\n");
             return;
         }
         const bool supportedFormat =
