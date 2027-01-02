@@ -165,47 +165,67 @@ namespace bhrv
             return cameraAngle - baseSweep + (wave * amplitude / radius);
         };
 
-        mesh.triangleList.reserve(RingSegments * 6);
-        for (std::size_t index = 0; index < RingSegments; ++index)
+        constexpr std::size_t waveAngularSegments = 4;
+        mesh.triangleList.reserve(RingSegments * waveAngularSegments * 6);
+        const double baseEndAngle = cameraAngle - baseSweep;
+
+        for (std::size_t radialIndex = 0; radialIndex < RingSegments; ++radialIndex)
         {
-            const double r0 = radius * static_cast<double>(index) /
-                static_cast<double>(RingSegments);
-            const double r1 = radius * static_cast<double>(index + 1) /
-                static_cast<double>(RingSegments);
-            const double end0 = endAngleAt(static_cast<double>(index) /
-                static_cast<double>(RingSegments));
-            const double end1 = endAngleAt(static_cast<double>(index + 1) /
-                static_cast<double>(RingSegments));
-
             const double radialFraction0 =
-                static_cast<double>(index) / static_cast<double>(RingSegments);
+                static_cast<double>(radialIndex) / static_cast<double>(RingSegments);
             const double radialFraction1 =
-                static_cast<double>(index + 1) / static_cast<double>(RingSegments);
-            const RingVertex innerStart =
-                MakeRingVertexWithTextureAngle(
-                    center, r0, cameraAngle, cameraAngle, cameraAngle, tint,
-                    radialFraction0);
-            const double baseEndAngle =
-                cameraAngle - baseSweep;
-            const RingVertex innerEnd =
-                MakeRingVertexWithTextureAngle(
-                    center, r0, end0, baseEndAngle, cameraAngle, tint,
-                    radialFraction0);
-            const RingVertex outerEnd =
-                MakeRingVertexWithTextureAngle(
-                    center, r1, end1, baseEndAngle, cameraAngle, tint,
-                    radialFraction1);
-            const RingVertex outerStart =
-                MakeRingVertexWithTextureAngle(
-                    center, r1, cameraAngle, cameraAngle, cameraAngle, tint,
-                    radialFraction1);
+                static_cast<double>(radialIndex + 1) / static_cast<double>(RingSegments);
+            const double r0 = radius * radialFraction0;
+            const double r1 = radius * radialFraction1;
+            const double waveOffset0 = endAngleAt(radialFraction0) - baseEndAngle;
+            const double waveOffset1 = endAngleAt(radialFraction1) - baseEndAngle;
 
-            mesh.triangleList.push_back(innerStart);
-            mesh.triangleList.push_back(innerEnd);
-            mesh.triangleList.push_back(outerEnd);
-            mesh.triangleList.push_back(innerStart);
-            mesh.triangleList.push_back(outerEnd);
-            mesh.triangleList.push_back(outerStart);
+            // Subdivide the filled arc as well as its radial width. Applying
+            // the wave to the whole sector makes every texture row stretch
+            // or compress as health/armour falls. Taper the displacement
+            // toward the fill edge so the body of the textured ring keeps
+            // its original circular mapping and only the edge becomes wavy.
+            const auto makeVertex = [&](double vertexRadius,
+                double radialFraction, double angularProgress,
+                double waveOffset) noexcept
+            {
+                const double textureAngle =
+                    cameraAngle - baseSweep * angularProgress;
+                const double edgeWeight = angularProgress * angularProgress *
+                    angularProgress * angularProgress;
+                const double positionAngle =
+                    textureAngle + waveOffset * edgeWeight;
+                return MakeRingVertexWithTextureAngle(
+                    center, vertexRadius, positionAngle, textureAngle,
+                    cameraAngle, tint, radialFraction);
+            };
+
+            for (std::size_t angularIndex = 0;
+                 angularIndex < waveAngularSegments; ++angularIndex)
+            {
+                const double angular0 =
+                    static_cast<double>(angularIndex) /
+                    static_cast<double>(waveAngularSegments);
+                const double angular1 =
+                    static_cast<double>(angularIndex + 1) /
+                    static_cast<double>(waveAngularSegments);
+
+                const RingVertex innerStart = makeVertex(
+                    r0, radialFraction0, angular0, waveOffset0);
+                const RingVertex innerEnd = makeVertex(
+                    r0, radialFraction0, angular1, waveOffset0);
+                const RingVertex outerEnd = makeVertex(
+                    r1, radialFraction1, angular1, waveOffset1);
+                const RingVertex outerStart = makeVertex(
+                    r1, radialFraction1, angular0, waveOffset1);
+
+                mesh.triangleList.push_back(innerStart);
+                mesh.triangleList.push_back(innerEnd);
+                mesh.triangleList.push_back(outerEnd);
+                mesh.triangleList.push_back(innerStart);
+                mesh.triangleList.push_back(outerEnd);
+                mesh.triangleList.push_back(outerStart);
+            }
         }
         return mesh;
     }

@@ -62,7 +62,7 @@ int main()
     const auto waveHalf = BuildWaveRingFan(center, 0.7, 0.25, 0.5, tint, 1.0, 0.0);
     assert(staticHalf.triangleFan.size() == RingSegments / 2 + 2);
     assert(waveHalf.triangleFan.empty());
-    assert(waveHalf.triangleList.size() == RingSegments * 6);
+    assert(waveHalf.triangleList.size() == RingSegments * 4 * 6);
     // The innermost vertices are the centre of the texture, not the top edge.
     assert(waveHalf.triangleList[0].u == 0.5);
     assert(waveHalf.triangleList[0].v == 0.5);
@@ -90,6 +90,40 @@ int main()
                                firstWaveOuter.v - 0.5) -
                     (0.5 / static_cast<double>(RingSegments))) < 1e-12);
 
+    // The wave must stay near the fill edge instead of stretching the
+    // entire textured sector. Mid-arc displacement is at most 1/16 of the
+    // corresponding edge displacement because the edge weight is progress^4.
+    const double baseSweep = 0.5 * 2.0 * RingPi;
+    double strongestEdgeDelta = 0.0;
+    double correspondingMidDelta = 0.0;
+    for (std::size_t radialIndex = 1; radialIndex <= RingSegments; ++radialIndex)
+    {
+        const std::size_t row = (radialIndex - 1) * 4 * 6;
+        const auto& edgeVertex = waveHalf.triangleList[row + 4 * 6 - 4];
+        const auto& midVertex = waveHalf.triangleList[row + 1 * 6 + 2];
+        const double radialFraction =
+            static_cast<double>(radialIndex) / static_cast<double>(RingSegments);
+        const double edgeBase = -baseSweep;
+        const double midBase = -baseSweep * 0.5;
+        const double edgeAngle = std::atan2(
+            edgeVertex.position.y - center.y,
+            edgeVertex.position.x - center.x);
+        const double midAngle = std::atan2(
+            midVertex.position.y - center.y,
+            midVertex.position.x - center.x);
+        const double edgeDelta = std::abs(std::remainder(
+            edgeAngle - edgeBase, 2.0 * RingPi));
+        const double midDelta = std::abs(std::remainder(
+            midAngle - midBase, 2.0 * RingPi));
+        if (edgeDelta > strongestEdgeDelta)
+        {
+            strongestEdgeDelta = edgeDelta;
+            correspondingMidDelta = midDelta;
+        }
+    }
+    assert(strongestEdgeDelta > 1.0e-5);
+    assert(correspondingMidDelta < strongestEdgeDelta * 0.08);
+
     // The travelling wave changes only geometry; both radial and angular
     // source-texture coordinates remain stable at every animation time.
     for (std::size_t i = 0; i < waveHalf.triangleList.size(); ++i)
@@ -110,8 +144,8 @@ int main()
     assert(!staticMeshes.healthForeground.triangleFan.empty());
     const auto animatedMeshes = BuildPedRingMeshes(center, 0.25, visuals, true, 1.0);
     assert(animatedMeshes.healthForeground.triangleFan.empty());
-    assert(animatedMeshes.healthForeground.triangleList.size() == RingSegments * 6);
-    assert(animatedMeshes.armorForeground.triangleList.size() == RingSegments * 6);
+    assert(animatedMeshes.healthForeground.triangleList.size() == RingSegments * 4 * 6);
+    assert(animatedMeshes.armorForeground.triangleList.size() == RingSegments * 4 * 6);
 
     // Health and armour use the same normalized wave profile. The smaller
     // radius must not damp or otherwise change the wave shape.
