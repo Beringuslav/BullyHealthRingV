@@ -61,6 +61,8 @@ namespace bhrv
         Microsoft::WRL::ComPtr<ID3D11DeviceContext> m_context;
         Microsoft::WRL::ComPtr<ID3D11VertexShader> m_vertexShader;
         Microsoft::WRL::ComPtr<ID3D11PixelShader> m_pixelShader;
+        Microsoft::WRL::ComPtr<ID3D11PixelShader> m_occlusionPixelShader;
+        Microsoft::WRL::ComPtr<ID3D11Buffer> m_depthParametersBuffer;
         Microsoft::WRL::ComPtr<ID3D11InputLayout> m_inputLayout;
         Microsoft::WRL::ComPtr<ID3D11Buffer> m_vertexBuffer;
         Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> m_backgroundTexture;
