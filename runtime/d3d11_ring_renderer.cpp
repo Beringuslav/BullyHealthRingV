@@ -112,6 +112,109 @@ namespace bhrv
             DebugMessage(line);
         }
 
+        template <typename Getter>
+        void ScanBoundShaderResources(
+            ID3D11DeviceContext* context,
+            const char* stage,
+            UINT targetWidth,
+            UINT targetHeight,
+            Getter getter,
+            unsigned& candidateCount) noexcept
+        {
+            ID3D11ShaderResourceView* rawViews[D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT]{};
+            getter(0, D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT, rawViews);
+
+            for (UINT slot = 0; slot < D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT; ++slot)
+            {
+                ComPtr<ID3D11ShaderResourceView> view;
+                view.Attach(rawViews[slot]);
+                if (!view)
+                    continue;
+
+                D3D11_SHADER_RESOURCE_VIEW_DESC viewDesc{};
+                view->GetDesc(&viewDesc);
+
+                ComPtr<ID3D11Resource> resource;
+                view->GetResource(&resource);
+                ComPtr<ID3D11Texture2D> texture;
+                if (!resource || FAILED(resource.As(&texture)))
+                    continue;
+
+                D3D11_TEXTURE2D_DESC textureDesc{};
+                texture->GetDesc(&textureDesc);
+
+                const bool depthFormat =
+                    viewDesc.Format == DXGI_FORMAT_R24_UNORM_X8_TYPELESS ||
+                    viewDesc.Format == DXGI_FORMAT_R32_FLOAT ||
+                    viewDesc.Format == DXGI_FORMAT_R32_FLOAT_X8X24_TYPELESS ||
+                    viewDesc.Format == DXGI_FORMAT_R16_UNORM ||
+                    viewDesc.Format == DXGI_FORMAT_R16_FLOAT ||
+                    viewDesc.Format == DXGI_FORMAT_R32_TYPELESS ||
+                    viewDesc.Format == DXGI_FORMAT_R24G8_TYPELESS ||
+                    viewDesc.Format == DXGI_FORMAT_R32G8X24_TYPELESS;
+                const bool depthBindable =
+                    (textureDesc.BindFlags & D3D11_BIND_DEPTH_STENCIL) != 0;
+                const bool matchingSize =
+                    (textureDesc.Width == targetWidth && textureDesc.Height == targetHeight) ||
+                    (textureDesc.Width * 2 == targetWidth && textureDesc.Height * 2 == targetHeight) ||
+                    (textureDesc.Width * 4 == targetWidth && textureDesc.Height * 4 == targetHeight);
+
+                if (!depthFormat && !depthBindable &&
+                    !(matchingSize && (viewDesc.Format == DXGI_FORMAT_R32_FLOAT ||
+                                       viewDesc.Format == DXGI_FORMAT_R16_FLOAT)))
+                    continue;
+
+                ++candidateCount;
+                if (candidateCount <= 16)
+                {
+                    char line[320]{};
+                    sprintf_s(line,
+                        "BullyHealthRingV renderer: depth SRV candidate stage=%s slot=%u resource=%p viewFormat=%u resourceFormat=%u size=%ux%u samples=%u bindFlags=0x%X.\\r\\n",
+                        stage, slot, texture.Get(),
+                        static_cast<unsigned>(viewDesc.Format),
+                        static_cast<unsigned>(textureDesc.Format),
+                        textureDesc.Width, textureDesc.Height,
+                        textureDesc.SampleDesc.Count, textureDesc.BindFlags);
+                    DebugStatsMessage(line);
+                }
+            }
+        }
+
+        void DiagnoseBoundDepthShaderResources(
+            ID3D11DeviceContext* context,
+            UINT targetWidth,
+            UINT targetHeight) noexcept
+        {
+            if (!context)
+                return;
+
+            unsigned candidates = 0;
+            ScanBoundShaderResources(context, "VS", targetWidth, targetHeight,
+                [context](UINT first, UINT count, ID3D11ShaderResourceView** views)
+                { context->VSGetShaderResources(first, count, views); }, candidates);
+            ScanBoundShaderResources(context, "PS", targetWidth, targetHeight,
+                [context](UINT first, UINT count, ID3D11ShaderResourceView** views)
+                { context->PSGetShaderResources(first, count, views); }, candidates);
+            ScanBoundShaderResources(context, "GS", targetWidth, targetHeight,
+                [context](UINT first, UINT count, ID3D11ShaderResourceView** views)
+                { context->GSGetShaderResources(first, count, views); }, candidates);
+            ScanBoundShaderResources(context, "HS", targetWidth, targetHeight,
+                [context](UINT first, UINT count, ID3D11ShaderResourceView** views)
+                { context->HSGetShaderResources(first, count, views); }, candidates);
+            ScanBoundShaderResources(context, "DS", targetWidth, targetHeight,
+                [context](UINT first, UINT count, ID3D11ShaderResourceView** views)
+                { context->DSGetShaderResources(first, count, views); }, candidates);
+            ScanBoundShaderResources(context, "CS", targetWidth, targetHeight,
+                [context](UINT first, UINT count, ID3D11ShaderResourceView** views)
+                { context->CSGetShaderResources(first, count, views); }, candidates);
+
+            char summary[192]{};
+            sprintf_s(summary,
+                "BullyHealthRingV renderer: bound shader-resource depth scan found %u candidate texture(s).\\r\\n",
+                candidates);
+            DebugStatsMessage(summary);
+        }
+
         class PipelineStateGuard
         {
         public:
@@ -520,7 +623,13 @@ namespace bhrv
         if (!depthView)
         {
             // Present may run after GTA has unbound its scene depth buffer.
-            // Never draw world-space rings without valid scene occlusion.
+            // Inspect read-only shader-resource bindings for reusable depth data.
+            // This diagnostic does not alter pipeline state or retain game resources.
+            static unsigned noDepthScanFrames = 0;
+            if ((noDepthScanFrames++ % 300) == 0)
+                DiagnoseBoundDepthShaderResources(m_context.Get(), targetDesc.Width, targetDesc.Height);
+
+            // Never draw world-space rings without validated scene occlusion.
             DebugMessage("BullyHealthRingV renderer: no scene depth buffer is bound at Present; skipping frame to avoid drawing through characters.\\r\\n");
             return;
         }
