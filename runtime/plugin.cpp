@@ -70,6 +70,9 @@ namespace
     constexpr UINT64 HASH_PLAYER_ID = 0x4F8644AF03D0E0D6ULL;
     constexpr UINT64 HASH_GET_PLAYER_PED = 0x43A66C31C68491C0ULL;
     constexpr UINT64 HASH_GET_ENTITY_COORDS = 0x3FEF770D40960D5AULL;
+    constexpr UINT64 HASH_GET_PED_BONE_COORDS = 0x17C07FC640E86B4EULL;
+    constexpr int BONE_SKEL_L_FOOT = 0x3779;
+    constexpr int BONE_SKEL_R_FOOT = 0xCC4D;
     constexpr UINT64 HASH_GET_ENTITY_HEALTH = 0xEEF059FAD016D209ULL;
     constexpr UINT64 HASH_GET_ENTITY_MAX_HEALTH = 0x15D757606D170C3CULL;
     constexpr UINT64 HASH_GET_PED_ARMOUR = 0x9483AF821605B1D8ULL;
@@ -494,21 +497,42 @@ ArmorRingRadiusScale=0.70
             if (!g_config.tintByHealth)
                 visuals.outerHealth.color = { 255, 255, 255, 255 };
 
-            // Keep the meter attached to the ground plane even when
-            // the ped is ragdolling and its entity origin moves with the body.
-            // Fall back to the configured offset when the ground query cannot
-            // resolve a surface (for example, unloaded or unusual interior data).
+            // Anchor the ring below the midpoint between the ped's feet,
+            // rather than at the entity origin (which can drift with animation
+            // and ragdoll motion). Bone positions are accepted only when both
+            // are finite and plausibly close to the ped's world position.
+            const bhrv::Vec3 leftFoot = ToVec3(CallNative<NativeVector3>(
+                HASH_GET_PED_BONE_COORDS, ped, BONE_SKEL_L_FOOT,
+                0.0f, 0.0f, 0.0f));
+            const bhrv::Vec3 rightFoot = ToVec3(CallNative<NativeVector3>(
+                HASH_GET_PED_BONE_COORDS, ped, BONE_SKEL_R_FOOT,
+                0.0f, 0.0f, 0.0f));
+            const auto usableFoot = [&](const bhrv::Vec3& foot) noexcept
+            {
+                return std::isfinite(foot.x) && std::isfinite(foot.y) &&
+                    std::isfinite(foot.z) && Distance(foot, pedPosition) <= 2.5;
+            };
+            const bool hasFootPair =
+                usableFoot(leftFoot) && usableFoot(rightFoot);
+            const bhrv::Vec3 footMidpoint = hasFootPair
+                ? bhrv::Midpoint(leftFoot, rightFoot)
+                : pedPosition;
+
+            // Resolve the ground directly beneath the midpoint between feet.
+            // If the ground query fails, use the lower foot as a stable fallback.
             float groundZ{};
             const bool hasGroundZ = CallNative<bool>(
                 HASH_GET_GROUND_Z_FOR_3D_COORD,
-                static_cast<float>(pedPosition.x),
-                static_cast<float>(pedPosition.y),
-                static_cast<float>(pedPosition.z + 1.5),
+                static_cast<float>(footMidpoint.x),
+                static_cast<float>(footMidpoint.y),
+                static_cast<float>(footMidpoint.z + 1.5),
                 &groundZ, false, false);
 
-            bhrv::Vec3 ringCenter = pedPosition;
+            bhrv::Vec3 ringCenter = footMidpoint;
             if (hasGroundZ && std::isfinite(groundZ))
                 ringCenter.z = static_cast<double>(groundZ) + g_config.groundLift;
+            else if (hasFootPair)
+                ringCenter.z = (std::min)(leftFoot.z, rightFoot.z) + g_config.groundLift;
             else
                 ringCenter.z -= g_config.footOffset - g_config.groundLift;
 

@@ -11,6 +11,12 @@ int main()
     const Vec3 center{ 10.0, 20.0, 3.0 };
     const Rgba8 tint{ 25, 50, 75, 255 };
 
+    const Vec3 feetMidpoint = Midpoint(
+        Vec3{ 1.0, 2.0, 0.0 }, Vec3{ 3.0, 4.0, 0.2 });
+    assert(std::abs(feetMidpoint.x - 2.0) < 1e-12);
+    assert(std::abs(feetMidpoint.y - 3.0) < 1e-12);
+    assert(std::abs(feetMidpoint.z - 0.1) < 1e-12);
+
     const auto full = BuildRingFan(center, 2.0, 0.0, 1.0, tint);
     assert(full.triangleFan.size() == RingSegments + 2);
     assert(full.triangleFan.front().position.x == center.x);

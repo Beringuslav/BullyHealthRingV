@@ -21,6 +21,15 @@ namespace bhrv
         double z{};
     };
 
+    inline Vec3 Midpoint(const Vec3& a, const Vec3& b) noexcept
+    {
+        return {
+            (a.x + b.x) * 0.5,
+            (a.y + b.y) * 0.5,
+            (a.z + b.z) * 0.5
+        };
+    }
+
     struct RingVertex
     {
         Vec3 position{};
