@@ -12,7 +12,6 @@
 #include <cstring>
 #include <limits>
 #include <mutex>
-#include <memory>
 #include <string>
 #include <unordered_set>
 #include <vector>
@@ -68,122 +67,6 @@ namespace bhrv
         std::mutex g_logMutex;
         std::unordered_set<std::string> g_loggedMessages;
         std::wstring g_logPath;
-
-        // Script Hook V calls our renderer immediately before Present, after
-        // GTA may have unbound its scene DSV. Observe the immediate context's
-        // OM bindings during the game's render passes and retain the most
-        // recent depth view whose dimensions/sample count match its RTV.
-        using OMSetRenderTargetsFn = void(STDMETHODCALLTYPE*)(
-            ID3D11DeviceContext*, UINT, ID3D11RenderTargetView* const*,
-            ID3D11DepthStencilView*);
-        constexpr std::size_t OmSetRenderTargetsVtableIndex = 33;
-        constexpr std::size_t DeviceContextVtableSize = 115;
-
-        struct ContextHookState
-        {
-            std::mutex mutex;
-            ID3D11DeviceContext* context{};
-            void** originalVtable{};
-            std::unique_ptr<void*[]> hookedVtable;
-            OMSetRenderTargetsFn originalOmSetRenderTargets{};
-            ComPtr<ID3D11DepthStencilView> sceneDepthView;
-            UINT width{};
-            UINT height{};
-            UINT sampleCount{};
-        };
-
-        ContextHookState g_contextHook;
-
-        void DebugMessage(const char* message) noexcept;
-
-        void STDMETHODCALLTYPE HookOmSetRenderTargets(
-            ID3D11DeviceContext* context,
-            UINT renderTargetCount,
-            ID3D11RenderTargetView* const* renderTargets,
-            ID3D11DepthStencilView* depthView)
-        {
-            const auto original = g_contextHook.originalOmSetRenderTargets;
-            if (original)
-                original(context, renderTargetCount, renderTargets, depthView);
-
-            if (!depthView || renderTargetCount == 0 || !renderTargets ||
-                !renderTargets[0])
-                return;
-
-            ComPtr<ID3D11Resource> targetResource;
-            ComPtr<ID3D11Resource> depthResource;
-            renderTargets[0]->GetResource(&targetResource);
-            depthView->GetResource(&depthResource);
-            ComPtr<ID3D11Texture2D> targetTexture;
-            ComPtr<ID3D11Texture2D> depthTexture;
-            if (!targetResource || !depthResource ||
-                FAILED(targetResource.As(&targetTexture)) ||
-                FAILED(depthResource.As(&depthTexture)))
-                return;
-
-            D3D11_TEXTURE2D_DESC targetDesc{};
-            D3D11_TEXTURE2D_DESC depthDesc{};
-            targetTexture->GetDesc(&targetDesc);
-            depthTexture->GetDesc(&depthDesc);
-            if (targetDesc.Width == 0 || targetDesc.Height == 0 ||
-                targetDesc.Width != depthDesc.Width ||
-                targetDesc.Height != depthDesc.Height ||
-                targetDesc.SampleDesc.Count != depthDesc.SampleDesc.Count)
-                return;
-
-            std::lock_guard<std::mutex> lock(g_contextHook.mutex);
-            g_contextHook.sceneDepthView = depthView;
-            g_contextHook.width = depthDesc.Width;
-            g_contextHook.height = depthDesc.Height;
-            g_contextHook.sampleCount = depthDesc.SampleDesc.Count;
-        }
-
-        bool InstallContextHooks(ID3D11DeviceContext* context)
-        {
-            if (!context)
-                return false;
-
-            std::lock_guard<std::mutex> lock(g_contextHook.mutex);
-            if (g_contextHook.context == context && g_contextHook.hookedVtable)
-                return true;
-
-            // This renderer uses the swap chain's immediate context. Keep the
-            // hook scoped to that COM object rather than patching the shared
-            // D3D11 runtime vtable used by unrelated devices.
-            auto** objectVtable = reinterpret_cast<void***>(context);
-            void** originalVtable = *objectVtable;
-            if (!originalVtable)
-                return false;
-
-            auto hookedVtable = std::make_unique<void*[]>(DeviceContextVtableSize);
-            std::copy_n(originalVtable, DeviceContextVtableSize, hookedVtable.get());
-            auto original = reinterpret_cast<OMSetRenderTargetsFn>(
-                originalVtable[OmSetRenderTargetsVtableIndex]);
-            if (!original)
-                return false;
-
-            hookedVtable[OmSetRenderTargetsVtableIndex] =
-                reinterpret_cast<void*>(&HookOmSetRenderTargets);
-            g_contextHook.context = context;
-            g_contextHook.originalVtable = originalVtable;
-            g_contextHook.originalOmSetRenderTargets = original;
-            g_contextHook.hookedVtable = std::move(hookedVtable);
-            *objectVtable = g_contextHook.hookedVtable.get();
-            DebugMessage("BullyHealthRingV renderer: installed per-context D3D11 depth-view tracking hook.\\r\\n");
-            return true;
-        }
-
-        ComPtr<ID3D11DepthStencilView> GetTrackedDepthView(
-            UINT width, UINT height, UINT sampleCount)
-        {
-            std::lock_guard<std::mutex> lock(g_contextHook.mutex);
-            if (!g_contextHook.sceneDepthView ||
-                g_contextHook.width != width ||
-                g_contextHook.height != height ||
-                g_contextHook.sampleCount != sampleCount)
-                return {};
-            return g_contextHook.sceneDepthView;
-        }
 
         void DebugMessage(const char* message) noexcept
         {
@@ -552,8 +435,6 @@ namespace bhrv
         m_device = std::move(device);
         m_context.Reset();
         m_device->GetImmediateContext(&m_context);
-        if (!InstallContextHooks(m_context.Get()))
-            DebugMessage("BullyHealthRingV renderer: unable to install D3D11 depth-view tracking hook.\\r\\n");
 
         std::wstring backgroundPath;
         std::wstring foregroundPath;
@@ -618,6 +499,15 @@ namespace bhrv
             DebugMessage("BullyHealthRingV renderer: no D3D11 render target was bound at Present.\\r\\n");
             return;
         }
+        if (!depthView)
+        {
+            // Keep drawing when the game has already unbound its depth buffer.
+            // D3D11 will then render the projected world rings without scene
+            // occlusion, so they may appear through nearby objects. This is
+            // preferable to silently suppressing every ring at Present.
+            DebugMessage("BullyHealthRingV renderer: no D3D11 depth buffer was bound at Present; depth testing explicitly disabled for fallback drawing.\\r\\n");
+        }
+
         D3D11_TEXTURE2D_DESC targetDesc{};
         ComPtr<ID3D11Resource> targetResource;
         renderTarget->GetResource(&targetResource);
@@ -628,21 +518,6 @@ namespace bhrv
             return;
         }
         targetTexture->GetDesc(&targetDesc);
-        if (!depthView)
-        {
-            depthView = GetTrackedDepthView(
-                targetDesc.Width, targetDesc.Height, targetDesc.SampleDesc.Count);
-            if (depthView)
-                DebugMessage("BullyHealthRingV renderer: recovered the scene depth view tracked during GTA V rendering.\\r\\n");
-        }
-        if (!depthView)
-        {
-            // Never draw world-space rings without scene occlusion: doing so
-            // makes the meters cover NPCs and the player. Wait for a matching
-            // GTA depth view instead of producing an incorrect overlay.
-            DebugMessage("BullyHealthRingV renderer: no matching tracked scene depth view is available; skipping this frame to avoid drawing through characters.\\r\\n");
-            return;
-        }
         const bool supportedFormat =
             targetDesc.Format == DXGI_FORMAT_R8G8B8A8_UNORM ||
             targetDesc.Format == DXGI_FORMAT_B8G8R8A8_UNORM ||
@@ -714,9 +589,9 @@ namespace bhrv
             m_depthEnabled != depthEnabled)
         {
             D3D11_DEPTH_STENCIL_DESC depthDesc{};
-            // The matching scene depth view is required. Never disable
-            // depth testing as a fallback for world-space geometry.
-            depthDesc.DepthEnable = TRUE;
+            // GTA may unbind the depth-stencil view before Present. In that
+            // case explicitly disable depth testing for the fallback pass.
+            depthDesc.DepthEnable = depthEnabled ? TRUE : FALSE;
             depthDesc.DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ZERO;
             depthDesc.DepthFunc = depthFunction;
             const HRESULT hr = m_device->CreateDepthStencilState(
