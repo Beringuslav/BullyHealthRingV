@@ -54,6 +54,21 @@ int main()
     camera.aspectRatio = 0.0;
     assert(!ProjectWorldPoint(camera, { 0.0, 10.0, 0.0 }, point));
 
+    // Projection is resolution-independent: the same camera-space point
+    // maps correctly across common 4:3, 16:9 and ultrawide display ratios.
+    const double testAspects[] = { 4.0 / 3.0, 16.0 / 9.0, 21.0 / 9.0 };
+    for (const double aspect : testAspects)
+    {
+        camera.reversedDepth = false;
+        camera.aspectRatio = aspect;
+        assert(ProjectWorldPoint(camera, { 0.0, 10.0, 0.0 }, point));
+        assert(Near(point.x, 0.0));
+        assert(ProjectWorldPoint(camera, { 10.0, 10.0, 0.0 }, point));
+        assert(Near(point.x, 1.0 / aspect));
+        assert(ProjectWorldPoint(camera, { 0.0, 10.0, 10.0 }, point));
+        assert(Near(point.y, 1.0));
+    }
+
     const CameraBasis turned = BuildGtaCameraBasis({ 0.0, 0.0, 90.0 });
     assert(Near(turned.forward.x, -1.0));
     assert(Near(turned.forward.y, 0.0));

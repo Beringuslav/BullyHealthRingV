@@ -152,8 +152,16 @@ namespace bhrv
                             config.rings.showArmorRing =
                                 config_detail::ParseBool(value, config.rings.showArmorRing);
                         else if (key == "armorringradiusscale")
-                            config.rings.innerArmorRadiusScale =
+                        {
+                            const double parsedScale =
                                 config_detail::ParseNumber(value, 0.82, 0.1, 0.95);
+                            // 0.62 was the previous package default. Upgrade
+                            // that untouched legacy value so existing INIs
+                            // receive the adjoining inner-ring layout.
+                            config.rings.innerArmorRadiusScale =
+                                std::abs(parsedScale - 0.62) < 1.0e-9
+                                    ? 0.82 : parsedScale;
+                        }
                     }
                 }
             }

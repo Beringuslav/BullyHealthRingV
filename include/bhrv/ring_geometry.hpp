@@ -142,8 +142,9 @@ namespace bhrv
         constexpr double secondarySpeed = 1.65;
         constexpr double secondaryAmplitude = 0.28;
 
-        // The smaller inner armour disc needs a calmer edge so the same
-        // travelling wave does not visually overwhelm its shorter fill arc.
+        // Use the same normalized wave amplitude for health and armour.
+        // Since the amplitude scales with radius, both rings share an
+        // identical wave profile at their respective sizes.
         const double amplitude = std::min(
             radius * 2.0 * 0.012,
             radius * 2.0 * fraction * 0.18) *
@@ -245,7 +246,7 @@ namespace bhrv
             result.armorForeground = enableWaveEffect
                 ? BuildWaveRingFan(center, visuals.innerArmor.radius, cameraAngle,
                     visuals.innerArmor.foregroundSweep, visuals.innerArmor.color,
-                    elapsedSeconds, 0.0, 0.35)
+                    elapsedSeconds, 0.0, 1.0)
                 : BuildRingFan(center, visuals.innerArmor.radius, cameraAngle,
                     visuals.innerArmor.foregroundSweep, visuals.innerArmor.color);
         }

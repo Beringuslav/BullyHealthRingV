@@ -12,6 +12,7 @@ int main()
     assert(defaults.pedSelection.showNearbyPeds);
     assert(!defaults.pedSelection.showAttackingPeds);
     assert(defaults.rings.showArmorRing);
+    assert(defaults.rings.innerArmorRadiusScale == 0.82);
     assert(defaults.ringRadius == 0.7);
     assert(defaults.enableWaveEffect);
     assert(defaults.rings.outerHealthRadius == 0.7);
@@ -68,6 +69,10 @@ HudColorRefreshMs=500
         "ArmorRingRadiusScale=nan\n");
     assert(bounded.ringRadius == 5.0);
     assert(bounded.maxDistance == 1.0);
-    assert(bounded.rings.innerArmorRadiusScale == 0.62);
+    assert(bounded.rings.innerArmorRadiusScale == 0.82);
+
+    const ModConfig upgradedLegacyRadius = ParseConfig(
+        "[BullyHealthRingV]\nArmorRingRadiusScale=0.62\n");
+    assert(upgradedLegacyRadius.rings.innerArmorRadiusScale == 0.82);
     return 0;
 }

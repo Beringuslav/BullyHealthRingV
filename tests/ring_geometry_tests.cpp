@@ -113,21 +113,32 @@ int main()
     assert(animatedMeshes.healthForeground.triangleList.size() == RingSegments * 6);
     assert(animatedMeshes.armorForeground.triangleList.size() == RingSegments * 6);
 
-    // Armour keeps the travelling wave, but with a damped edge and the same
-    // phase as health so the nested meters read as one coordinated indicator.
+    // Health and armour use the same normalized wave profile. The smaller
+    // radius must not damp or otherwise change the wave shape.
     const auto fullWaveHealth = BuildWaveRingFan(
         center, visuals.outerHealth.radius, 0.25, 0.5, tint, 1.0, 0.0);
     const auto fullWaveArmor = BuildWaveRingFan(
-        center, visuals.innerArmor.radius, 0.25, 0.5, tint, 1.0, 0.0, 0.35);
-    const double healthEdgeAngle = std::atan2(
-        fullWaveHealth.triangleList[2].position.y - center.y,
-        fullWaveHealth.triangleList[2].position.x - center.x);
-    const double armorEdgeAngle = std::atan2(
-        fullWaveArmor.triangleList[2].position.y - center.y,
-        fullWaveArmor.triangleList[2].position.x - center.x);
-    const double baseEdgeAngle = 0.25 - RingPi;
-    assert(std::abs(armorEdgeAngle - baseEdgeAngle) <
-           std::abs(healthEdgeAngle - baseEdgeAngle));
+        center, visuals.innerArmor.radius, 0.25, 0.5, tint, 1.0, 0.0);
+    for (std::size_t i = 0; i < fullWaveHealth.triangleList.size(); ++i)
+    {
+        const auto& healthVertex = fullWaveHealth.triangleList[i];
+        const auto& armorVertex = fullWaveArmor.triangleList[i];
+        const double healthRadius = std::hypot(
+            healthVertex.position.x - center.x,
+            healthVertex.position.y - center.y);
+        const double armorRadius = std::hypot(
+            armorVertex.position.x - center.x,
+            armorVertex.position.y - center.y);
+        const double healthAngle = std::atan2(
+            healthVertex.position.y - center.y,
+            healthVertex.position.x - center.x);
+        const double armorAngle = std::atan2(
+            armorVertex.position.y - center.y,
+            armorVertex.position.x - center.x);
+        assert(std::abs(healthRadius / visuals.outerHealth.radius -
+                        armorRadius / visuals.innerArmor.radius) < 1e-12);
+        assert(std::abs(healthAngle - armorAngle) < 1e-12);
+    }
 
     visuals.innerArmor.visible = false;
     const auto healthOnly = BuildPedRingMeshes(center, 0.25, visuals, false, 0.0);
