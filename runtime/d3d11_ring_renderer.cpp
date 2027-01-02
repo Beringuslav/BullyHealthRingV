@@ -93,6 +93,8 @@ namespace bhrv
 
         ContextHookState g_contextHook;
 
+        void DebugMessage(const char* message) noexcept;
+
         void RestoreContextHookLocked() noexcept
         {
             if (g_contextHook.context && g_contextHook.hookedVtable)
@@ -166,19 +168,6 @@ namespace bhrv
             D3D11_TEXTURE2D_DESC targetDesc{};
             D3D11_TEXTURE2D_DESC depthDesc{};
             targetTexture->GetDesc(&targetDesc);
-        if (!depthView)
-        {
-            depthView = GetTrackedDepthView(
-                targetDesc.Width, targetDesc.Height,
-                targetDesc.SampleDesc.Count);
-            if (depthView)
-                DebugMessage("BullyHealthRingV renderer: recovered matching scene depth view tracked during GTA V rendering.\\r\\n");
-        }
-        if (!depthView)
-        {
-            DebugMessage("BullyHealthRingV renderer: no matching scene depth view is available; skipping frame to avoid drawing through characters.\\r\\n");
-            return;
-        }
             depthTexture->GetDesc(&depthDesc);
             if (targetDesc.Width == 0 || targetDesc.Height == 0 ||
                 targetDesc.Width != depthDesc.Width ||
@@ -705,6 +694,19 @@ namespace bhrv
             return;
         }
         targetTexture->GetDesc(&targetDesc);
+        if (!depthView)
+        {
+            depthView = GetTrackedDepthView(
+                targetDesc.Width, targetDesc.Height,
+                targetDesc.SampleDesc.Count);
+            if (depthView)
+                DebugMessage("BullyHealthRingV renderer: recovered matching scene depth view tracked during GTA V rendering.\\r\\n");
+        }
+        if (!depthView)
+        {
+            DebugMessage("BullyHealthRingV renderer: no matching scene depth view is available; skipping frame to avoid drawing through characters.\\r\\n");
+            return;
+        }
         const bool supportedFormat =
             targetDesc.Format == DXGI_FORMAT_R8G8B8A8_UNORM ||
             targetDesc.Format == DXGI_FORMAT_B8G8R8A8_UNORM ||

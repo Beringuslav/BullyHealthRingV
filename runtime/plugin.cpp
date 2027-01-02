@@ -707,7 +707,6 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID)
         {
             g_api.presentCallbackUnregister(&OnPresent);
             g_api.scriptUnregister(g_module);
-            g_renderer.Shutdown();
         }
     }
     return TRUE;
