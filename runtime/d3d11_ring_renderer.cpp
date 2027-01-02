@@ -94,6 +94,8 @@ namespace bhrv
 
         ContextHookState g_contextHook;
 
+        void DebugMessage(const char* message) noexcept;
+
         void STDMETHODCALLTYPE HookOmSetRenderTargets(
             ID3D11DeviceContext* context,
             UINT renderTargetCount,
